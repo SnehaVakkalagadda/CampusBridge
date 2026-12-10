@@ -1,0 +1,491 @@
+import React, { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  BookPlus,
+  CheckCircle2,
+  Clock,
+  Inbox,
+  Lock,
+  Send,
+  ShieldAlert,
+  Sparkles,
+  TimerReset,
+  X,
+} from 'lucide-react';
+import { api } from '../api/client';
+import { PriorityBadge, StatusBadge, TriageLevelBadge } from '../components/StatusBadge';
+import { useAuth } from '../context/AuthContext';
+
+export default function StaffDashboardPage() {
+  const { user, showToast, refreshNotifications } = useAuth();
+  const [queries, setQueries] = useState([]);
+  const [materialRequests, setMaterialRequests] = useState([]);
+  const [selectedQuery, setSelectedQuery] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [priorityFilter, setPriorityFilter] = useState('all');
+  const [replyText, setReplyText] = useState('');
+  const [attachmentLabel, setAttachmentLabel] = useState('');
+  const [fulfillTarget, setFulfillTarget] = useState(null);
+  const [fulfillForm, setFulfillForm] = useState({
+    title: '',
+    resource_type: 'Question Bank',
+    description: '',
+    content_preview: '',
+  });
+
+  const isAcademicStaff =
+    (user?.role === 'staff' && !['ACCOUNTS', 'HOSTEL'].includes(user?.department_code)) ||
+    user?.role === 'admin';
+  const isAccounts = user?.department_code === 'ACCOUNTS';
+
+  const loadData = async () => {
+    try {
+      const [inbox, matReqs] = await Promise.all([
+        api.getStaffInbox(statusFilter, priorityFilter),
+        isAcademicStaff ? api.getMaterialRequests() : Promise.resolve([]),
+      ]);
+      setQueries(inbox);
+      setMaterialRequests(matReqs);
+      if (inbox.length > 0 && !selectedQuery) {
+        setSelectedQuery(inbox[0]);
+      } else if (selectedQuery) {
+        const refreshed = inbox.find((q) => q.id === selectedQuery.id);
+        setSelectedQuery(refreshed || inbox[0] || null);
+      }
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, [statusFilter, priorityFilter, user?.role]);
+
+  const handleStatusChange = async (queryId, newStatus) => {
+    try {
+      const updated = await api.updateQueryStatus(queryId, { status: newStatus });
+      setSelectedQuery(updated);
+      await loadData();
+      await refreshNotifications();
+      showToast(`Ticket updated to ${newStatus.replace('_', ' ')}.`);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleReply = async (e) => {
+    e.preventDefault();
+    if (!selectedQuery || !replyText.trim()) return;
+    try {
+      const updated = await api.addQueryResponse(selectedQuery.id, {
+        message: replyText,
+        attachment_label: attachmentLabel,
+      });
+      setSelectedQuery(updated);
+      setReplyText('');
+      setAttachmentLabel('');
+      await loadData();
+      await refreshNotifications();
+      showToast('Official response sent & student notified.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleFulfillSubmit = async (e) => {
+    e.preventDefault();
+    if (!fulfillTarget) return;
+    try {
+      await api.fulfillMaterialRequest(fulfillTarget.id, fulfillForm);
+      setFulfillTarget(null);
+      await loadData();
+      await refreshNotifications();
+      showToast('Resource uploaded and all requesting students notified!');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleRunEscalationSweep = async () => {
+    try {
+      const res = await api.runEscalationCheck();
+      await loadData();
+      await refreshNotifications();
+      showToast(
+        res.escalated_count > 0
+          ? `Auto-escalated ${res.escalated_count} overdue ticket(s): ${res.escalated_tickets.join(', ')}`
+          : 'No unresponded tickets have breached SLA.'
+      );
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleSimulateOverdue = async (queryId) => {
+    try {
+      const res = await api.simulateTicketOverdue(queryId);
+      await loadData();
+      await refreshNotifications();
+      showToast(`Simulated SLA timeout — auto-escalated ${res.escalated_tickets.join(', ')}!`);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const openMaterialRequests = materialRequests.filter((m) => m.status !== 'fulfilled');
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-extrabold text-navy-900">
+            Smart Query Routing Inbox · {user?.department_name || user?.role_display}
+          </h1>
+          <p className="text-sm text-slate-600">
+            Role-scoped queue with AI summaries, privacy protection, and shared material fulfillment.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button onClick={handleRunEscalationSweep} className="btn-secondary py-2 text-xs">
+            <TimerReset className="h-3.5 w-3.5 text-rose-600" />
+            Check SLA Escalations
+          </button>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="input-field w-auto py-2 text-xs"
+          >
+            <option value="all">All Statuses</option>
+            <option value="received">Received</option>
+            <option value="assigned">Assigned</option>
+            <option value="in_progress">In Progress</option>
+            <option value="resolved">Resolved</option>
+          </select>
+          <select
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            className="input-field w-auto py-2 text-xs"
+          >
+            <option value="all">All Priorities</option>
+            <option value="Urgent">Urgent Only</option>
+            <option value="High">High Only</option>
+            <option value="Normal">Normal Only</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Privacy Notice */}
+      <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 flex items-center gap-2.5 text-xs text-slate-600">
+        <ShieldAlert className="h-4 w-4 text-teal-600 shrink-0" />
+        <span>
+          <strong>Role Privacy Enforced:</strong> Mental health &amp; medical tickets are visible only
+          to authorised Counselling/Medical staff. Anonymous student queries display a protected member ID.
+        </span>
+      </div>
+
+      <div className="grid lg:grid-cols-12 gap-6 items-start">
+        {/* Queue List */}
+        <div className="lg:col-span-5 glass-card p-4 space-y-3">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Routed Tickets ({queries.length})
+            </span>
+          </div>
+          {queries.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-500 space-y-2">
+              <Inbox className="h-7 w-7 text-slate-300 mx-auto" />
+              <div>No tickets match these filters for your department.</div>
+            </div>
+          ) : (
+            <div className="space-y-2.5 max-h-[65vh] overflow-y-auto pr-1">
+              {queries.map((q) => (
+                <button
+                  key={q.id}
+                  onClick={() => setSelectedQuery(q)}
+                  className={`w-full text-left rounded-xl border p-3.5 transition ${
+                    selectedQuery?.id === q.id
+                      ? 'border-teal-500 bg-teal-50/50 shadow-sm'
+                      : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono font-bold text-teal-700">
+                      {q.ticket_code}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {q.is_escalated && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                          <AlertTriangle className="h-2.5 w-2.5" />
+                          SLA Escalated
+                        </span>
+                      )}
+                      <PriorityBadge priority={q.priority} />
+                    </div>
+                  </div>
+                  <div className="mt-1.5 text-xs font-bold text-navy-900 line-clamp-2">{q.title}</div>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-slate-500">{q.student_display}</span>
+                    <StatusBadge status={q.status} />
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Selected Ticket Detail */}
+        <div className="lg:col-span-7 space-y-5">
+          {selectedQuery ? (
+            <div className="glass-card p-5 sm:p-6 space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-mono font-bold text-teal-700">
+                      {selectedQuery.ticket_code}
+                    </span>
+                    <TriageLevelBadge level={selectedQuery.triage_level} />
+                    <PriorityBadge priority={selectedQuery.priority} />
+                    {selectedQuery.is_escalated && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                        <AlertTriangle className="h-3 w-3" />
+                        SLA Escalated
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="text-lg font-extrabold text-navy-900">{selectedQuery.title}</h2>
+                  <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
+                    {selectedQuery.is_identity_hidden_for_viewer && (
+                      <Lock className="h-3.5 w-3.5 text-teal-600" />
+                    )}
+                    <span>
+                      From: <strong>{selectedQuery.student_display}</strong> ({selectedQuery.student_meta})
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
+                      <Clock className="h-3 w-3" />
+                      SLA {selectedQuery.sla_hours}h · Open {selectedQuery.hours_open}h
+                    </span>
+                    {!selectedQuery.is_escalated && selectedQuery.status !== 'resolved' && (
+                      <button
+                        type="button"
+                        onClick={() => handleSimulateOverdue(selectedQuery.id)}
+                        className="text-[11px] font-bold text-rose-600 hover:underline"
+                      >
+                        Demo: Simulate SLA Timeout
+                      </button>
+                    )}
+                  </div>
+                  {selectedQuery.is_escalated && selectedQuery.escalation_reason && (
+                    <div className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
+                      {selectedQuery.escalation_reason}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {['assigned', 'in_progress', 'resolved'].map((st) => (
+                    <button
+                      key={st}
+                      onClick={() => handleStatusChange(selectedQuery.id, st)}
+                      className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold border transition ${
+                        selectedQuery.status === st
+                          ? 'border-teal-600 bg-teal-600 text-white'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {st.replace('_', ' ')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* AI Concise Summary */}
+              <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-3.5 text-xs space-y-1">
+                <div className="flex items-center gap-1.5 font-bold text-teal-900">
+                  <Sparkles className="h-3.5 w-3.5 text-teal-600" />
+                  Triage Summary
+                </div>
+                <p className="text-slate-700">{selectedQuery.ai_summary}</p>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-700 space-y-1">
+                <div className="font-bold text-navy-900">Full Student Message</div>
+                <p className="leading-relaxed">{selectedQuery.description}</p>
+              </div>
+
+              {/* Thread & Response */}
+              <div className="space-y-3">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Response History
+                </div>
+                {selectedQuery.responses?.map((r) => (
+                  <div
+                    key={r.id}
+                    className={`rounded-xl border p-3 text-xs ${
+                      r.is_official ? 'border-teal-200 bg-teal-50/40' : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <div className="font-bold text-navy-900">
+                      {r.responder_name} ({r.responder_role})
+                    </div>
+                    <p className="mt-1 text-slate-700">{r.message}</p>
+                  </div>
+                ))}
+
+                <form onSubmit={handleReply} className="space-y-2.5 pt-2 border-t border-slate-100">
+                  <textarea
+                    rows={3}
+                    required
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    placeholder="Write an official, supportive response..."
+                    className="input-field"
+                  />
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={attachmentLabel}
+                      onChange={(e) => setAttachmentLabel(e.target.value)}
+                      placeholder="Optional reference/circular label (e.g. Circular FIN-2026)"
+                      className="input-field flex-1 text-xs py-2"
+                    />
+                    <button type="submit" className="btn-primary text-xs">
+                      <Send className="h-3.5 w-3.5" />
+                      Send Official Response
+                    </button>
+                  </div>
+                  {isAccounts && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        'Circular FIN-2026 §3.2 (Late-Fee Exemption)',
+                        'Scholarship Cell Guide §6.4 (ePass Verification)',
+                        'Accounts Fee Installment Approval Note',
+                      ].map((ref) => (
+                        <button
+                          key={ref}
+                          type="button"
+                          onClick={() => setAttachmentLabel(ref)}
+                          className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-teal-300"
+                        >
+                          + Attach {ref.split(' (')[0]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </form>
+              </div>
+            </div>
+          ) : (
+            <div className="glass-card p-8 text-center text-sm text-slate-500">
+              Select a routed ticket from the inbox to inspect and respond.
+            </div>
+          )}
+
+          {/* Missing Material Fulfillment Queue (Academic Faculty & Admin Only) */}
+          {isAcademicStaff && (
+            <div className="glass-card p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <BookPlus className="h-5 w-5 text-amber-600" />
+                <div>
+                  <h3 className="text-sm font-bold text-navy-900">
+                    Open Missing Material Requests ({openMaterialRequests.length})
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Upload once to fulfill demand and automatically notify all waiting students.
+                  </p>
+                </div>
+              </div>
+
+              {openMaterialRequests.length === 0 ? (
+                <div className="text-xs text-emerald-700 flex items-center gap-1.5 py-2">
+                  <CheckCircle2 className="h-4 w-4" />
+                  All requested academic materials are fulfilled!
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {openMaterialRequests.map((mr) => (
+                    <div
+                      key={mr.id}
+                      className="rounded-xl border border-slate-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-navy-900">{mr.title}</span>
+                          <PriorityBadge priority={mr.urgency} />
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          {mr.department} · Year {mr.year} · {mr.subject} ·{' '}
+                          <strong>{mr.demand_count} student(s) waiting</strong>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => {
+                          setFulfillTarget(mr);
+                          setFulfillForm({
+                            title: mr.title,
+                            resource_type: mr.resource_type,
+                            description: `Uploaded by ${user.full_name} in response to ${mr.demand_count} student request(s).`,
+                            content_preview: `Official ${mr.resource_type} for ${mr.subject} (${mr.department} Year ${mr.year}). Includes all syllabus topics and sample questions.`,
+                          });
+                        }}
+                        className="btn-navy text-xs py-2 shrink-0"
+                      >
+                        Upload &amp; Fulfill
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {fulfillTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-sm">
+          <div className="glass-card max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-navy-900">
+                Publish Resource &amp; Notify {fulfillTarget.demand_count} Student(s)
+              </h3>
+              <button onClick={() => setFulfillTarget(null)} className="p-1 rounded-lg hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleFulfillSubmit} className="space-y-3">
+              <input
+                type="text"
+                required
+                value={fulfillForm.title}
+                onChange={(e) => setFulfillForm({ ...fulfillForm, title: e.target.value })}
+                className="input-field"
+              />
+              <input
+                type="text"
+                required
+                value={fulfillForm.description}
+                onChange={(e) => setFulfillForm({ ...fulfillForm, description: e.target.value })}
+                className="input-field"
+              />
+              <textarea
+                rows={4}
+                required
+                value={fulfillForm.content_preview}
+                onChange={(e) => setFulfillForm({ ...fulfillForm, content_preview: e.target.value })}
+                className="input-field"
+              />
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setFulfillTarget(null)} className="btn-secondary">
+                  Cancel
+                </button>
+                <button type="submit" className="btn-primary">
+                  Publish &amp; Notify Students
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

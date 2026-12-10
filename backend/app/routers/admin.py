@@ -1,0 +1,110 @@
+from collections import Counter
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session, joinedload
+
+from ..auth import get_current_user
+from ..database import get_db
+from ..models import (
+    AcademicResource,
+    Appointment,
+    CommunityPost,
+    Feedback,
+    MaterialRequest,
+    Query,
+    User,
+)
+from .queries import evaluate_auto_escalations
+
+router = APIRouter(prefix="/api/admin", tags=["Admin & Analytics"])
+
+
+@router.get("/analytics")
+def get_analytics(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role.name not in ("admin", "counsellor"):
+        raise HTTPException(status_code=403, detail="Analytics & insights are restricted to Administrator or Counsellor.")
+
+    evaluate_auto_escalations(db)
+    queries = db.query(Query).options(joinedload(Query.category), joinedload(Query.routed_department)).all()
+    feedbacks = db.query(Feedback).all()
+    appointments = db.query(Appointment).all()
+    mat_reqs = db.query(MaterialRequest).all()
+    posts = db.query(CommunityPost).all()
+    resources_count = db.query(AcademicResource).count()
+
+    cat_counts = Counter(q.category.name if q.category else "Other" for q in queries)
+    status_counts = Counter(q.status for q in queries)
+    priority_counts = Counter(q.priority for q in queries)
+    resolution_counts = Counter(f.resolution_status for f in feedbacks)
+
+    avg_rating = round(sum(f.rating for f in feedbacks) / len(feedbacks), 2) if feedbacks else 0.0
+    anon_count = sum(1 for q in queries if q.is_anonymous)
+
+    # Privacy-safe aggregated counselling capacity metrics (no personal clinical details exposed)
+    counselling_appts = [a for a in appointments if a.service_type == "counselling"]
+    online_c = [a for a in counselling_appts if a.mode == "online"]
+    inperson_c = [a for a in counselling_appts if a.mode == "in_person"]
+
+    wellbeing_capacity = [
+        {
+            "service": "Online Counselling",
+            "available": sum(1 for a in online_c if a.status == "available"),
+            "booked_or_done": sum(1 for a in online_c if a.status in ("requested", "confirmed", "completed")),
+        },
+        {
+            "service": "In-Person Counselling",
+            "available": sum(1 for a in inperson_c if a.status == "available"),
+            "booked_or_done": sum(1 for a in inperson_c if a.status in ("requested", "confirmed", "completed")),
+        },
+    ]
+
+    escalated_list = [
+        {
+            "id": q.id,
+            "ticket_code": q.ticket_code,
+            "title": q.title,
+            "department": q.routed_department.name if q.routed_department else "General",
+            "priority": q.priority,
+            "status": q.status,
+            "escalation_reason": q.escalation_reason,
+            "hours_open": round((datetime.utcnow() - q.created_at).total_seconds() / 3600.0, 1),
+        }
+        for q in queries
+        if q.is_escalated and q.status != "resolved" and (not q.category or q.category.slug not in ("mental_health", "medical"))
+    ]
+
+    return {
+        "summary": {
+            "total_queries": len(queries),
+            "resolved_queries": status_counts.get("resolved", 0),
+            "escalated_queries": sum(1 for q in queries if q.is_escalated and q.status != "resolved"),
+            "anonymous_queries": anon_count,
+            "anonymous_rate": round((anon_count / len(queries)) * 100) if queries else 0,
+            "avg_feedback_rating": avg_rating,
+            "total_feedback": len(feedbacks),
+            "open_material_requests": sum(1 for m in mat_reqs if m.status != "fulfilled"),
+            "total_resources": resources_count,
+            "faq_count": sum(1 for p in posts if p.is_faq),
+            "reported_posts": sum(1 for p in posts if p.is_reported),
+        },
+        "escalated_tickets": escalated_list,
+        "queries_by_category": [{"name": k, "count": v} for k, v in cat_counts.items()],
+        "queries_by_status": [
+            {"status": s.replace("_", " ").title(), "count": status_counts.get(s, 0)}
+            for s in ("received", "assigned", "in_progress", "resolved")
+        ],
+        "queries_by_priority": [
+            {"priority": p, "count": priority_counts.get(p, 0)}
+            for p in ("Normal", "High", "Urgent")
+        ],
+        "feedback_breakdown": [
+            {"name": "Resolved", "value": resolution_counts.get("resolved", 0)},
+            {"name": "Partially Resolved", "value": resolution_counts.get("partially_resolved", 0)},
+            {"name": "Unresolved", "value": resolution_counts.get("unresolved", 0)},
+        ],
+        "wellbeing_capacity": wellbeing_capacity,
+    }

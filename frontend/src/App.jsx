@@ -1,0 +1,75 @@
+import React from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import Layout from './components/Layout';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import AccountsCircularsPage from './pages/AccountsCircularsPage';
+import AdminAnalyticsPage from './pages/AdminAnalyticsPage';
+import AskPrivatelyPage from './pages/AskPrivatelyPage';
+import AssistantPage from './pages/AssistantPage';
+import CampusMapPage from './pages/CampusMapPage';
+import CommunityPage from './pages/CommunityPage';
+import DashboardPage from './pages/DashboardPage';
+import EventsPage from './pages/EventsPage';
+import ExperiencesPage from './pages/ExperiencesPage';
+import LoginPage from './pages/LoginPage';
+import ResourcesPage from './pages/ResourcesPage';
+import StaffDashboardPage from './pages/StaffDashboardPage';
+import WellbeingPage from './pages/WellbeingPage';
+
+function AppRoutes() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="text-center space-y-3">
+          <div className="h-10 w-10 rounded-2xl bg-teal-600 mx-auto animate-pulse" />
+          <div className="text-sm font-semibold text-navy-900">Loading CampusBridge...</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginPage />;
+  }
+
+  const isStudentOrMentor = user.role === 'student' || user.role === 'mentor';
+  const isStaffOps = ['staff', 'counsellor', 'admin'].includes(user.role);
+  const isAccountsOrAdmin =
+    user.role === 'admin' || (user.role === 'staff' && user.department_code === 'ACCOUNTS');
+  const canManageMaterials =
+    user.role !== 'counsellor' && user.department_code !== 'ACCOUNTS' && user.department_code !== 'HOSTEL';
+  const canManageEvents = user.role !== 'counsellor' && user.department_code !== 'ACCOUNTS';
+  const canViewInsights = ['admin', 'counsellor'].includes(user.role);
+
+  return (
+    <Layout>
+      <Routes>
+        <Route path="/" element={<DashboardPage />} />
+        <Route path="/assistant" element={isStudentOrMentor ? <AssistantPage /> : <Navigate to="/" replace />} />
+        <Route path="/ask-privately" element={isStudentOrMentor ? <AskPrivatelyPage /> : <Navigate to="/" replace />} />
+        <Route path="/resources" element={canManageMaterials ? <ResourcesPage /> : <Navigate to="/" replace />} />
+        <Route path="/accounts-desk" element={isAccountsOrAdmin ? <AccountsCircularsPage /> : <Navigate to="/" replace />} />
+        <Route path="/community" element={isStudentOrMentor ? <CommunityPage /> : <Navigate to="/" replace />} />
+        <Route path="/wellbeing" element={isStudentOrMentor || user.role === 'counsellor' ? <WellbeingPage /> : <Navigate to="/" replace />} />
+        <Route path="/campus-map" element={<CampusMapPage />} />
+        <Route path="/events" element={canManageEvents ? <EventsPage /> : <Navigate to="/" replace />} />
+        <Route path="/experiences" element={isStudentOrMentor ? <ExperiencesPage /> : <Navigate to="/" replace />} />
+        <Route path="/staff-dashboard" element={isStaffOps ? <StaffDashboardPage /> : <Navigate to="/" replace />} />
+        <Route path="/admin-analytics" element={canViewInsights ? <AdminAnalyticsPage /> : <Navigate to="/" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Layout>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}
