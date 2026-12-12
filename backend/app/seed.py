@@ -50,7 +50,6 @@ def seed_database(force_reset: bool = False):
             "mentor": Role(name="mentor", display_name="Senior / Mentor", description="Guide juniors, answer tagged community doubts, promote FAQs."),
             "staff": Role(name="staff", display_name="Faculty / Dept Staff", description="Handle routed department queries and upload requested materials."),
             "counsellor": Role(name="counsellor", display_name="Counsellor", description="Manage confidential counselling appointments, student care plans & mental health support."),
-            "medical": Role(name="medical", display_name="Medical Officer", description="Manage campus medical care & urgent health requests."),
             "admin": Role(name="admin", display_name="Administrator", description="Oversee campus support health, analytics, and experience moderation."),
         }
         db.add_all(roles.values())
@@ -63,7 +62,6 @@ def seed_database(force_reset: bool = False):
             "HOSTEL": Department(code="HOSTEL", name="Hostel Administration", category_scope="hostel", contact_email="hostel@campusbridge.edu", office_location="Hostel Block B, Warden Office", opening_hours="8:00 AM – 8:00 PM"),
             "ADMIN": Department(code="ADMIN", name="General Administration & Registrar", category_scope="administration", contact_email="admin@campusbridge.edu", office_location="Admin Block, Room ADM-101", opening_hours="9:30 AM – 5:00 PM"),
             "WELLBEING": Department(code="WELLBEING", name="Counselling & Wellness Centre", category_scope="mental_health", contact_email="counselling@campusbridge.edu", office_location="Wellness Block, Room W-102", opening_hours="9:30 AM – 6:00 PM (24/7 Helpline)"),
-            "MEDICAL": Department(code="MEDICAL", name="Campus Medical Centre", category_scope="medical", contact_email="medical@campusbridge.edu", office_location="East Wing, Ground Floor", opening_hours="24/7 First-Aid · OP 9 AM – 7 PM"),
             "ANTI_RAGGING": Department(code="ANTI_RAGGING", name="Anti-Ragging & Internal Complaints Cell", category_scope="safety_conduct", contact_email="icc@campusbridge.edu", office_location="Admin Block, Confidential Room ADM-108", opening_hours="9:00 AM – 6:00 PM (24/7 National Helpline)"),
             "STUDENT_SUPPORT": Department(code="STUDENT_SUPPORT", name="Student Support Navigator Desk", category_scope="navigator", contact_email="navigator@campusbridge.edu", office_location="Admin Block Ground Foyer Desk", opening_hours="Mon–Sat · 9:00 AM – 6:00 PM"),
         }
@@ -85,12 +83,12 @@ def seed_database(force_reset: bool = False):
         icc_officer = User(email="icc.officer@campusbridge.edu", password_hash=pw, full_name="Prof. Nandini Rao", anon_alias="ICC #CB-3012", role_id=roles["staff"].id, department_id=depts["ANTI_RAGGING"].id, designation="Anti-Ragging & ICC Presiding Officer", avatar_color="#B91C1C")
         navigator_staff = User(email="navigator@campusbridge.edu", password_hash=pw, full_name="Asha Menon", anon_alias="Navigator #CB-3015", role_id=roles["staff"].id, department_id=depts["STUDENT_SUPPORT"].id, designation="Student Support Navigator", phone="Ext. 1010 (Demo)", avatar_color="#0D9488")
 
-        dr_meera = User(email="dr.meera@campusbridge.edu", password_hash=pw, full_name="Dr. Meera Krishnan", anon_alias="Counsellor #CB-4001", role_id=roles["counsellor"].id, department_id=depts["WELLBEING"].id, designation="Lead Campus Psychologist & Counsellor", avatar_color="#0D9488")
-        dr_kiran = User(email="dr.kiran@campusbridge.edu", password_hash=pw, full_name="Dr. Kiran Deshmukh", anon_alias="Medical #CB-4002", role_id=roles["medical"].id, department_id=depts["MEDICAL"].id, designation="Campus Medical Officer", avatar_color="#DC2626")
+        dr_meera = User(email="dr.meera@campusbridge.edu", password_hash=pw, full_name="Dr. Meera Krishnan", anon_alias="Counsellor #CB-4001", role_id=roles["counsellor"].id, department_id=depts["WELLBEING"].id, designation="Lead Campus Psychologist & Counsellor", is_lead_counsellor=True, avatar_color="#0D9488")
+        dr_arjun = User(email="arjun.counsellor@campusbridge.edu", password_hash=pw, full_name="Dr. Arjun Verma", anon_alias="Counsellor #CB-4003", role_id=roles["counsellor"].id, department_id=depts["WELLBEING"].id, designation="Campus Counsellor", is_lead_counsellor=False, avatar_color="#0369A1")
 
         dean_admin = User(email="dean.admin@campusbridge.edu", password_hash=pw, full_name="Dr. Arvind Kapoor", anon_alias="Admin #CB-5001", role_id=roles["admin"].id, department_id=depts["ADMIN"].id, designation="Dean of Student Affairs & Admin", avatar_color="#0F2942")
 
-        all_users = [ananya, rohan, priya, vikram, sneha_rep, prof_sharma, accounts_off, warden, icc_officer, navigator_staff, dr_meera, dr_kiran, dean_admin]
+        all_users = [ananya, rohan, priya, vikram, sneha_rep, prof_sharma, accounts_off, warden, icc_officer, navigator_staff, dr_meera, dr_arjun, dean_admin]
         db.add_all(all_users)
         db.flush()
 
@@ -111,7 +109,6 @@ def seed_database(force_reset: bool = False):
             "hostel": QueryCategory(slug="hostel", name="Hostel & Mess", description="Hostel room maintenance, outpass, Wi-Fi, mess & residential concerns.", default_department_id=depts["HOSTEL"].id, is_sensitive=False),
             "administration": QueryCategory(slug="administration", name="General Administration", description="Bonafide certificates, ID cards, hall tickets, transcripts & office processes.", default_department_id=depts["ADMIN"].id, is_sensitive=False),
             "mental_health": QueryCategory(slug="mental_health", name="Mental Health & Counselling", description="Confidential emotional support, stress, anxiety & counselling requests.", default_department_id=depts["WELLBEING"].id, is_sensitive=True),
-            "medical": QueryCategory(slug="medical", name="Medical & First-Aid Support", description="Campus clinic visits, health emergencies, medical certificates & nurse support.", default_department_id=depts["MEDICAL"].id, is_sensitive=True),
             "safety_conduct": QueryCategory(slug="safety_conduct", name="Safety, Ragging & Harassment", description="Confidential reporting to the Anti-Ragging & Internal Complaints Committee.", default_department_id=depts["ANTI_RAGGING"].id, is_sensitive=True),
             "navigator": QueryCategory(slug="navigator", name="Student Support Navigator", description="Direct human triage & guidance from the Student Support Navigator Desk.", default_department_id=depts["STUDENT_SUPPORT"].id, is_sensitive=True),
         }
@@ -132,8 +129,8 @@ def seed_database(force_reset: bool = False):
 
         svcs = {
             "counselling_centre": SupportService(slug="counselling_centre", name="Campus Counselling Centre", who_it_is_for="Students dealing with stress, anxiety, sleep trouble, homesickness, or overwhelm.", how_to_access="Book a confidential online or in-person slot, or request a callback.", hours="Mon–Sat · 9:30 AM – 6:00 PM", typical_wait_days=14, current_wait_days=14, referral_needed=False, contact_channel="Ext. 5550 · counselling@campusbridge.edu (Demo)", location="Wellness Block, Room W-102 (Private Entrance)", is_crisis=False, languages="English, Hindi, Telugu", department_code="WELLBEING", interim_options=counselling_interim),
-            "crisis_line_24x7": SupportService(slug="crisis_line_24x7", name="24/7 Crisis & Immediate Wellbeing Line", who_it_is_for="Anyone in immediate emotional distress, self-harm risk, or urgent crisis.", how_to_access="Call directly anytime or press Request a Callback Today.", hours="24/7 Everyday (No Queue)", typical_wait_days=0, current_wait_days=0, referral_needed=False, contact_channel="Tele-MANAS: 14416 / 1-800-891-4416 · Campus Demo: Ext. 5555", location="Immediate Phone / Wellness Block W-102", is_crisis=True, languages="English, Hindi, Telugu", department_code="WELLBEING", interim_options="[]"),
-            "medical_centre": SupportService(slug="medical_centre", name="Campus Medical Centre", who_it_is_for="Physical illness, fever, injury, first-aid, ambulance, and medical condonation.", how_to_access="Walk in directly — no booking slot required.", hours="24/7 First-Aid & Nurse · Doctor OP 9 AM – 7 PM", typical_wait_days=0, current_wait_days=0, referral_needed=False, contact_channel="Ext. 4444 · +91-98450-11223 (Demo)", location="East Wing, Ground Floor (Cabin MED-01)", is_crisis=True, languages="English, Hindi, Telugu", department_code="MEDICAL", interim_options="[]"),
+            "crisis_line_24x7": SupportService(slug="crisis_line_24x7", name="24/7 Crisis & Immediate Wellbeing Line", who_it_is_for="Anyone in immediate emotional distress, self-harm risk, or urgent crisis.", how_to_access="Call directly anytime or press Request a Callback Today.", hours="24/7 Everyday (No Queue)", typical_wait_days=0, current_wait_days=0, referral_needed=False, contact_channel="Tele-MANAS: 14416 / 1-800-891-4416 · Campus Demo: Ext. 5555", location="Immediate Phone / Wellness Block W-102", is_crisis=True, languages="English, Hindi, Telugu", department_code="WELLBEING", access_type="direct", out_of_hours_alternative="Available 24/7 every day.", interim_options="[]"),
+            "medical_centre": SupportService(slug="medical_centre", name="Campus Medical Centre", who_it_is_for="Physical illness, fever, injury, first-aid, ambulance, and medical fitness certificates.", how_to_access="Direct care — walk in or call directly (no online ticket needed).", hours="Doctor OP 9:00 AM – 7:00 PM · 24/7 Nurse & Ambulance", typical_wait_days=0, current_wait_days=0, referral_needed=False, contact_channel="Ext. 4444 · +91-98450-11223 (Demo)", location="East Wing, Ground Floor (Cabin MED-01)", is_crisis=True, languages="English, Hindi, Telugu", department_code=None, access_type="direct", out_of_hours_alternative="After 7 PM Doctor OP hours: Call 24/7 Campus Nurse & Ambulance (Ext. 4444 / +91-98450-99108 Demo) at East Wing Emergency Bay.", interim_options="[]"),
             "scholarship_cell": SupportService(slug="scholarship_cell", name="Scholarship Cell", who_it_is_for="State ePass, NSP, merit scholarships, fee reimbursements, and provisional holds.", how_to_access="Submit a private query or visit Counter 3 with verification docs.", hours="Mon–Sat · 9:30 AM – 4:30 PM", typical_wait_days=3, current_wait_days=4, referral_needed=False, contact_channel="Counter 3 · Ext. 1122 · accounts@campusbridge.edu (Demo)", location="Admin Wing Ground Floor, Counter 3", is_crisis=False, languages="English, Hindi, Telugu", department_code="ACCOUNTS", interim_options=scholarship_interim),
             "accounts_fees": SupportService(slug="accounts_fees", name="Accounts and Fees Office", who_it_is_for="Tuition receipts, installments, fee waivers, challans, and late-fine holds.", how_to_access="Submit via CampusBridge or visit Counters 1–2.", hours="Mon–Sat · 9:30 AM – 4:30 PM", typical_wait_days=1, current_wait_days=1, referral_needed=False, contact_channel="Ext. 1120 · accounts@campusbridge.edu (Demo)", location="Admin Wing Ground Floor, Counters 1–2", is_crisis=False, languages="English, Hindi, Telugu", department_code="ACCOUNTS", interim_options="[]"),
             "hostel_office": SupportService(slug="hostel_office", name="Hostel Office", who_it_is_for="Room maintenance, Wi-Fi, mess issues, outpasses, and hostel fee extensions.", how_to_access="Message Warden Desk or visit Block B Ground Floor.", hours="Daily · 8:00 AM – 8:00 PM", typical_wait_days=1, current_wait_days=1, referral_needed=False, contact_channel="Ext. 3100 · hostel@campusbridge.edu (Demo)", location="Hostel Block B, Warden Office (HST-B01)", is_crisis=False, languages="English, Hindi, Telugu", department_code="HOSTEL", interim_options="[]"),
@@ -486,6 +483,83 @@ def seed_database(force_reset: bool = False):
         db.add_all([q1, q2, q3, q4, q5, q6, q7_priya])
         db.flush()
 
+        # Additional realistic queue items so ICC, Navigator, Counsellor (helper consult) & Admin queues are non-empty
+        q8_icc = Query(
+            ticket_code="CB-2026-108",
+            student_id=ananya.id,
+            category_id=cats["safety_conduct"].id,
+            routed_department_id=depts["ANTI_RAGGING"].id,
+            assigned_to_id=icc_officer.id,
+            primary_service_id=svcs["anti_ragging_icc"].id,
+            title="Hostel corridor intimidation reported in Block B",
+            description="A group of seniors stopped first-year students near Block B stairs at night and demanded assignments.",
+            approved_summary="Confidential report of late-night intimidation near Hostel Block B stairs; student requests ICC intervention without peer visibility.",
+            contact_preference="portal",
+            route_reason="Safety & conduct concerns route exclusively to Anti-Ragging / ICC.",
+            first_contact_promise_at=now + timedelta(hours=3),
+            first_contact_promise_label="Today within 4 hours",
+            triage_level=4,
+            priority="Urgent",
+            status="assigned",
+            risk_flag=True,
+            risk_level="concern",
+            is_anonymous=True,
+            ticket_anon_alias=generate_ticket_alias(),
+            sla_hours=4,
+            created_at=now - timedelta(minutes=45),
+            updated_at=now - timedelta(minutes=45),
+        )
+        q9_nav = Query(
+            ticket_code="CB-2026-109",
+            student_id=rohan.id,
+            category_id=cats["navigator"].id,
+            routed_department_id=depts["STUDENT_SUPPORT"].id,
+            assigned_to_id=navigator_staff.id,
+            primary_service_id=svcs["support_navigator"].id,
+            title="Talk to Student Support Navigator (In-app chat)",
+            description="Unsure whether my summer internship NOC + attendance condonation goes to CSE HOD or Exam Cell.",
+            approved_summary="Student asked to talk with a Student Support Navigator via In-app chat (Timing: asap). Note: Unsure whether internship NOC + attendance condonation goes to CSE HOD or Exam Cell.",
+            contact_preference="chat",
+            route_reason="Student chose to talk directly to a human Student Support Navigator.",
+            request_kind="navigator",
+            first_contact_promise_at=now + timedelta(hours=18),
+            first_contact_promise_label="Tomorrow, 11:00 AM",
+            triage_level=3,
+            priority="Normal",
+            status="assigned",
+            is_anonymous=True,
+            ticket_anon_alias=generate_ticket_alias(),
+            sla_hours=24,
+            created_at=now - timedelta(hours=3),
+            updated_at=now - timedelta(hours=3),
+        )
+        q10_helper = Query(
+            ticket_code="CB-2026-110",
+            student_id=priya.id,
+            category_id=cats["mental_health"].id,
+            routed_department_id=depts["WELLBEING"].id,
+            assigned_to_id=dr_meera.id,
+            primary_service_id=svcs["counselling_centre"].id,
+            title="Helper Consultation: Supporting a Peer",
+            description="Third-party concern: Helper asking advice on how to support a peer (withdrawn, money_stress). No friend identity recorded.",
+            approved_summary="Third-party concern: Helper asking advice on how to support a peer who seems withdrawn and stressed about tuition.",
+            contact_preference="portal",
+            route_reason="Third-party helper support (no friend identity recorded).",
+            request_kind="third_party_consult",
+            first_contact_promise_at=now + timedelta(hours=4),
+            first_contact_promise_label="Today within 4 hours",
+            triage_level=4,
+            priority="Normal",
+            status="assigned",
+            is_anonymous=True,
+            ticket_anon_alias=generate_ticket_alias(),
+            sla_hours=24,
+            created_at=now - timedelta(hours=1),
+            updated_at=now - timedelta(hours=1),
+        )
+        db.add_all([q8_icc, q9_nav, q10_helper])
+        db.flush()
+
         db.add_all([
             QueryResponse(query_id=q1.id, responder_id=accounts_off.id, message="We have flagged your anonymous ledger ID for batch-4 reconciliation. No late fine will be charged while state ePass verification is active.", is_official=True, attachment_label="Accounts Late-Fee Exemption Note"),
             QueryResponse(query_id=q2.id, responder_id=dean_admin.id, message="Your Bonafide Certificate is ready for pickup at Admin Block ADM-101 between 10 AM and 4 PM. Please bring your college ID card.", is_official=True),
@@ -613,7 +687,7 @@ def seed_database(force_reset: bool = False):
             FacultyCabin(name="Dr. Arvind Kapoor", role_title="Dean of Student Affairs", department="Administration", cabin_number="ADM-101", building_code="ADM", floor="1st Floor", visiting_hours="10:00 AM – 1:00 PM", email="dean.admin@campusbridge.edu"),
             FacultyCabin(name="Kavitha Rao", role_title="Chief Hostel Warden", department="Hostel", cabin_number="HST-B01", building_code="HST", floor="Ground Floor", visiting_hours="8:30 AM – 7:30 PM", email="hostel.warden@campusbridge.edu"),
             FacultyCabin(name="Dr. Meera Krishnan", role_title="Lead Campus Psychologist", department="Counselling", cabin_number="W-102", building_code="WELL", floor="Ground Floor", visiting_hours="9:30 AM – 6:00 PM (By Slot/Walk-in)", email="dr.meera@campusbridge.edu"),
-            FacultyCabin(name="Dr. Kiran Deshmukh", role_title="Campus Medical Officer", department="Medical", cabin_number="MED-01", building_code="MED", floor="Ground Floor", visiting_hours="9:00 AM – 7:00 PM (24/7 Emergency)", email="dr.kiran@campusbridge.edu"),
+            FacultyCabin(name="Dr. Kiran Deshmukh (MBBS)", role_title="Campus Shift Duty Doctor (Walk-In Clinic)", department="Medical Centre", cabin_number="MED-01", building_code="MED", floor="Ground Floor", visiting_hours="9:00 AM – 7:00 PM (Walk-in / Call Ext. 4444)", email="medical@campusbridge.edu"),
         ])
 
         # 12b. Office Checklists (Required Documents Before Physical Visits)
@@ -670,7 +744,7 @@ def seed_database(force_reset: bool = False):
                 required_documents="Attendance Summary Printout from Student Portal\nMedical Certificate & Prescriptions (if claiming 65%–74% medical condonation)\nParent / Mentor Endorsement Signature",
                 office_counter="Academic Block · HOD / Faculty Advisor Cabin",
                 estimated_time="1 working day",
-                tips="For medical condonation, get Campus Medical Officer stamp at East Wing first.",
+                tips="For medical condonation, get your medical certificate signed by the Campus Medical Centre duty doctor first.",
                 updated_by_id=prof_sharma.id,
             ),
             OfficeChecklist(
@@ -685,15 +759,15 @@ def seed_database(force_reset: bool = False):
                 updated_by_id=warden.id,
             ),
             OfficeChecklist(
-                office_code="MED",
-                office_name="Campus Medical Centre & First-Aid",
-                category_slug="medical",
-                visit_purpose="Medical Fitness / Condonation Endorsement Certificate",
-                required_documents="College ID Card\nOutside Doctor Prescription & Lab Reports (if treated off-campus)\nDates of Absence Summary",
-                office_counter="East Wing Ground Floor · Cabin MED-01",
-                estimated_time="Walk-in (15 mins)",
-                tips="First-aid & fever checks need only your College ID card.",
-                updated_by_id=dr_kiran.id,
+                office_code="ADM",
+                office_name="Exam Cell (Admin Block ADM-103)",
+                category_slug="administration",
+                visit_purpose="Missed Exam / Medical Attendance Condonation",
+                required_documents="Get a medical certificate from the Medical Centre\nCollege ID Card\nOutside Doctor Prescription & Lab Reports (if treated off-campus)\nMissed Exam / Condonation Form (HOD endorsed)",
+                office_counter="Admin Block · Room ADM-103 (Exam Cell)",
+                estimated_time="20 mins",
+                tips="Visit Medical Centre (East Wing) first to obtain the medical certificate before submitting at Exam Cell.",
+                updated_by_id=dean_admin.id,
             ),
         ])
 

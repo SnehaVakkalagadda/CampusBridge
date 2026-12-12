@@ -266,12 +266,15 @@ def route_navigator_request_to_service(
     svc = db.query(SupportService).filter(SupportService.id == payload.service_id).first()
     if not svc:
         raise HTTPException(status_code=404, detail="Target support service not found.")
+    if getattr(svc, "access_type", "request") == "direct":
+        raise HTTPException(
+            status_code=400,
+            detail=f"{svc.name} is direct walk-in/phone access ({svc.contact_channel}) — no ticket queue is created.",
+        )
 
     # Map support service to appropriate category & department
     slug_to_cat = {
         "counselling_centre": "mental_health",
-        "crisis_line_24x7": "mental_health",
-        "medical_centre": "medical",
         "scholarship_cell": "scholarships",
         "accounts_fees": "fees",
         "hostel_office": "hostel",
@@ -294,12 +297,12 @@ def route_navigator_request_to_service(
             .filter(
                 User.department_id == target_dept.id,
                 User.is_active == True,
-                Role.name.in_(["staff", "counsellor", "medical", "admin"]),
+                Role.name.in_(["staff", "counsellor", "admin"]),
             )
             .first()
         )
 
-    is_clinical = target_cat_slug in ("mental_health", "medical", "safety_conduct") or src.risk_flag
+    is_clinical = target_cat_slug in ("mental_health", "safety_conduct") or src.risk_flag
     promise_dt, promise_label = compute_first_contact_promise(src.priority, is_clinical)
     count = db.query(Query).count() + 101
     new_code = f"CB-{2026}-{count}"

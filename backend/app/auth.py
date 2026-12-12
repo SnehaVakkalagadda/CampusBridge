@@ -123,6 +123,7 @@ def serialize_user(user: User) -> dict:
         "department_code": user.department.code if user.department else None,
         "designation": user.designation,
         "phone": user.phone or "",
+        "is_lead_counsellor": bool(user.is_lead_counsellor),
         "avatar_color": user.avatar_color,
         "student_profile": {
             "roll_number": profile.roll_number,

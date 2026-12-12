@@ -515,8 +515,53 @@ export default function GetSupportPage() {
       {/* SCREEN 4: Crisis Safety Branch OR "Here's what we understood" + Routes */}
       {step === 'understood' && triage && (
         <div className="space-y-5">
-          {/* IMMINENT SAFETY BRANCH */}
-          {triage.safety?.level === 'imminent' && !triage.third_party ? (
+          {/* EMERGENCY MEDICAL PANEL (direct call, no form/queue) */}
+          {triage.medical_emergency && triage.emergency_panel ? (
+            <div className="rounded-3xl border-2 border-rose-500 bg-rose-50 p-6 sm:p-8 space-y-5 shadow-card">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="h-7 w-7 text-rose-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="space-y-1.5">
+                  <h2 className="text-xl font-extrabold text-rose-950">
+                    {triage.emergency_panel.title || 'Emergency – call now'}
+                  </h2>
+                  <p className="text-sm text-rose-900 leading-relaxed">
+                    {triage.emergency_panel.message}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                {triage.emergency_panel.contacts?.map((c) => (
+                  <div key={c.name} className="rounded-2xl bg-white border border-rose-200 p-4 space-y-1 text-xs">
+                    <div className="font-bold text-navy-900">{c.name}</div>
+                    <div className="flex items-center gap-2 text-sm font-extrabold text-rose-700">
+                      <PhoneCall className="h-4 w-4" aria-hidden="true" />
+                      {c.phone}
+                    </div>
+                    <div className="text-slate-600">{c.location}</div>
+                    <div className="text-slate-600">{c.hours}</div>
+                  </div>
+                ))}
+              </div>
+
+              {triage.emergency_panel.out_of_hours_alternative && (
+                <div className="rounded-xl bg-white border border-amber-200 p-3.5 text-xs text-slate-800">
+                  <strong>Out-of-hours care:</strong> {triage.emergency_panel.out_of_hours_alternative}
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-3">
+                <a
+                  href={triage.emergency_panel.call_now_href || 'tel:+919845011223'}
+                  className="inline-flex items-center gap-2 rounded-xl bg-rose-700 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-rose-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
+                >
+                  <PhoneCall className="h-4 w-4" aria-hidden="true" />
+                  Call now (Medical Centre Demo)
+                </a>
+                <QuickExitButton className="py-3" />
+              </div>
+            </div>
+          ) : triage.safety?.level === 'imminent' && !triage.third_party ? (
             <div className="rounded-3xl border-2 border-rose-400 bg-rose-50 p-6 sm:p-8 space-y-5 shadow-card">
               <div className="flex items-start gap-3">
                 <AlertTriangle className="h-7 w-7 text-rose-700 shrink-0 mt-0.5" aria-hidden="true" />
@@ -625,7 +670,9 @@ export default function GetSupportPage() {
                         {rt.role === 'primary' ? 'Primary Support' : 'Alongside Wellbeing Support'}
                       </span>
                       <span className="text-xs font-semibold text-teal-800">
-                        Wait: {rt.current_wait_days === 0 ? 'Same day' : `${rt.current_wait_days} day(s)`}
+                        {rt.access_type === 'direct'
+                          ? 'Direct Walk-In / Call'
+                          : `Wait: ${rt.current_wait_days === 0 ? 'Same day' : `${rt.current_wait_days} day(s)`}`}
                       </span>
                     </div>
                     <h3 className="text-base font-extrabold text-navy-900">{rt.name}</h3>
@@ -634,44 +681,87 @@ export default function GetSupportPage() {
                       <div><strong>Hours:</strong> {rt.hours}</div>
                       <div><strong>Location:</strong> {rt.location}</div>
                       <div><strong>Contact:</strong> {rt.contact_channel}</div>
+                      {rt.out_of_hours_alternative && (
+                        <div><strong>Out-of-hours:</strong> {rt.out_of_hours_alternative}</div>
+                      )}
                     </div>
+                    {rt.access_type === 'direct' && (
+                      <a
+                        href="tel:+919845011223"
+                        className="btn-primary w-full justify-center text-xs"
+                      >
+                        <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
+                        Call now
+                      </a>
+                    )}
                   </div>
                 ))}
               </div>
 
-              {/* Student Control: Change Suggested Route */}
-              <div className="glass-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex-1">
-                  <label htmlFor="change-primary-route" className="block text-xs font-bold text-navy-900 mb-1">
-                    Prefer a different office? You can change your primary route:
-                  </label>
-                  <select
-                    id="change-primary-route"
-                    value={selectedPrimaryId || ''}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      setSelectedPrimaryId(val);
-                      setSharedServiceIds((prev) => (prev.includes(val) ? prev : [val, ...prev]));
-                    }}
-                    className="input-field max-w-md"
-                  >
-                    {supportMap.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.hours})
-                      </option>
-                    ))}
-                  </select>
+              {/* Office Checklists (shown here too so Exam Cell med certificate steps are unmistakable) */}
+              {triage.office_checklists?.length > 0 && (
+                <div className="glass-card p-5 space-y-2 border-amber-200 bg-amber-50/40">
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-amber-950">
+                    <ClipboardCheck className="h-4 w-4 text-amber-700" aria-hidden="true" />
+                    Before Visiting: Checklist
+                  </div>
+                  {triage.office_checklists.map((chk) => (
+                    <div key={chk.id} className="rounded-xl bg-white border border-amber-200 p-3 text-xs space-y-1">
+                      <div className="font-bold text-navy-900">{chk.visit_purpose}</div>
+                      <ul className="list-disc pl-4 text-slate-700 space-y-0.5">
+                        {chk.required_documents?.map((d, i) => (
+                          <li key={i}>{d}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
                 </div>
+              )}
 
-                <button
-                  type="button"
-                  onClick={() => setStep('plan')}
-                  className="btn-primary py-3 px-6 shrink-0"
-                >
-                  Review Your Plan &amp; Handoff
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
+              {/* Student Control: Hide ticket queue form if direct-access medical only */}
+              {triage.direct_access_only ? (
+                <div className="rounded-2xl border border-teal-200 bg-teal-50/60 p-4 text-xs text-teal-950 flex flex-wrap items-center justify-between gap-3">
+                  <span>
+                    <strong>No online ticket needed:</strong> Campus Medical Centre sees students directly via walk-in or phone.
+                  </span>
+                  <Link to="/wellbeing?tab=medical" className="btn-secondary text-xs">
+                    View Duty Doctors &amp; Ambulance Info
+                  </Link>
+                </div>
+              ) : (
+                <div className="glass-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex-1">
+                    <label htmlFor="change-primary-route" className="block text-xs font-bold text-navy-900 mb-1">
+                      Prefer a different office? You can change your primary route:
+                    </label>
+                    <select
+                      id="change-primary-route"
+                      value={selectedPrimaryId || ''}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        setSelectedPrimaryId(val);
+                        setSharedServiceIds((prev) => (prev.includes(val) ? prev : [val, ...prev]));
+                      }}
+                      className="input-field max-w-md"
+                    >
+                      {supportMap.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({s.hours})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setStep('plan')}
+                    className="btn-primary py-3 px-6 shrink-0"
+                  >
+                    Review Your Plan &amp; Handoff
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

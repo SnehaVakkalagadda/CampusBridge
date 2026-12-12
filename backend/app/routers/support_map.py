@@ -31,20 +31,15 @@ def list_support_map(db: Session = Depends(get_db)):
             "is_crisis": s.is_crisis,
             "languages": s.languages,
             "department_code": s.department_code,
+            "access_type": getattr(s, "access_type", "request") or "request",
+            "out_of_hours_alternative": getattr(s, "out_of_hours_alternative", "") or "",
             "interim_options": json.loads(s.interim_options) if s.interim_options else [],
         }
         for s in services
     ]
 
 
-@router.get("/api/triage-lab/run")
-def run_triage_test_bench(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    if current_user.role.name not in ("admin", "counsellor", "staff"):
-        raise HTTPException(status_code=403, detail="Triage Lab is restricted to staff, counsellors, or admin.")
-
+def _evaluate_triage_bench_cases(db: Session) -> dict:
     cases = [
         {
             "id": "TC-01",
@@ -124,6 +119,18 @@ def run_triage_test_bench(
             "expected": "scholarships (Telugu script)",
             "check": lambda r, c: c[0] == "scholarships" and r["detected_language"] == "te",
         },
+        {
+            "id": "TC-14",
+            "input": "my friend fainted in the hostel",
+            "expected": "medical emergency direct call panel (no form/queue)",
+            "check": lambda r, c: r.get("medical_emergency") is True and r.get("emergency_panel") is not None and len(r["follow_up_questions"]) == 0,
+        },
+        {
+            "id": "TC-15",
+            "input": "I missed an exam due to fever and need a medical certificate condonation",
+            "expected": "Exam Cell with Medical Centre certificate checklist",
+            "check": lambda r, c: any(rt["slug"] == "exam_cell" for rt in r["routes"]) and any("Get a medical certificate from the Medical Centre" in d for chk in r["office_checklists"] for d in chk["required_documents"]),
+        },
     ]
 
     results = []
@@ -146,4 +153,50 @@ def run_triage_test_bench(
         "total": len(results),
         "passed_count": sum(1 for r in results if r["passed"]),
         "results": results,
+    }
+
+
+def _can_view_triage_bench(user: User) -> bool:
+    if user.role.name == "admin":
+        return True
+    if user.role.name == "counsellor" and bool(user.is_lead_counsellor):
+        return True
+    return False
+
+
+@router.get("/api/triage-lab/results")
+def view_triage_test_bench(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not _can_view_triage_bench(current_user):
+        raise HTTPException(
+            status_code=403,
+            detail="Triage Test Bench is restricted to Dean/Admin and the Lead Counsellor (read-only).",
+        )
+    data = _evaluate_triage_bench_cases(db)
+    is_admin = current_user.role.name == "admin"
+    return {
+        **data,
+        "read_only": not is_admin,
+        "can_run": is_admin,
+    }
+
+
+@router.get("/api/triage-lab/run")
+@router.post("/api/triage-lab/run")
+def run_triage_test_bench(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role.name != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Running live Triage Test Bench benchmarks is restricted to Dean / Administrator only.",
+        )
+    data = _evaluate_triage_bench_cases(db)
+    return {
+        **data,
+        "read_only": False,
+        "can_run": True,
     }

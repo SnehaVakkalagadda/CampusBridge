@@ -30,15 +30,6 @@ CATEGORY_RULES: List[Tuple[str, List[str]]] = [
         ],
     ),
     (
-        "medical",
-        [
-            "sick", "fever", "injury", "injured", "bleeding", "faint", "fainted",
-            "emergency", "ambulance", "doctor", "medical", "clinic", "first aid",
-            "first-aid", "hospital", "pain", "bukhar", "tabiyat", "bimar",
-            "health center", "health centre", "allergy", "fracture", "dizzy",
-        ],
-    ),
-    (
         "scholarships",
         [
             "scholarship", "scholarships", "merit", "epass", "e-pass", "nsp",
@@ -79,7 +70,8 @@ CATEGORY_RULES: List[Tuple[str, List[str]]] = [
     (
         "administration",
         [
-            "bonafide", "certificate", "id card", "id-card", "transcript",
+            "bonafide", "certificate", "medical certificate", "attendance condonation",
+            "missed exam", "id card", "id-card", "transcript",
             "transfer", "tc", "migration", "bus pass", "library card", "portal",
             "login", "document", "attestation", "office", "admin", "hall ticket",
             "admit card", "registrar",
@@ -194,17 +186,17 @@ def detect_category_and_priority(text: str, explicit_category: Optional[str] = N
     priority = "Normal"
     if risk["level"] == "concern":
         priority = "High"
-    elif cat in ("mental_health", "medical", "safety_conduct") and any(
-        _has_keyword(norm, w) for w in ["bleeding", "faint", "fainted", "emergency", "urgent", "hospital", "ambulance", "panic attack", "ragging", "harassment", "unsafe"]
+    elif cat in ("mental_health", "safety_conduct") and any(
+        _has_keyword(norm, w) for w in ["emergency", "urgent", "panic attack", "ragging", "harassment", "unsafe"]
     ):
         priority = "Urgent"
     elif any(_has_keyword(norm, w) for w in URGENT_KEYWORDS):
         priority = "Urgent"
-    elif any(_has_keyword(norm, w) for w in HIGH_PRIORITY_KEYWORDS) or cat in ("mental_health", "medical", "safety_conduct"):
+    elif any(_has_keyword(norm, w) for w in HIGH_PRIORITY_KEYWORDS) or cat in ("mental_health", "safety_conduct"):
         priority = "High"
 
     # Determine triage level (1-4) — safety_conduct NEVER routes to Level 2 peer support
-    if cat in ("mental_health", "medical", "safety_conduct"):
+    if cat in ("mental_health", "safety_conduct"):
         triage_level = 4
     elif any(_has_keyword(norm, w) for w in PEER_KEYWORDS) and cat not in ("fees", "scholarships"):
         triage_level = 2
@@ -381,37 +373,22 @@ def analyze_and_triage(
         actions = [
             {"label": "Send Confidential Report to Anti-Ragging / ICC", "action": "route_query", "category_slug": "safety_conduct", "priority": priority},
         ]
-    elif cat_slug in ("mental_health", "medical"):
+    elif cat_slug == "mental_health":
         triage_level = 4
         triage_label = "Professional & Urgent Support"
-        if cat_slug == "mental_health":
-            reply = (
-                "Thank you for reaching out — you are not alone, and everything you share about wellbeing stays strictly private. "
-                + (
-                    "Because this sounds urgent, please don't wait in a booking queue: reach our 24/7 Campus Counselling Helpline at Ext. 5555 (Demo) or Tele-MANAS (14416) immediately. "
-                    if priority == "Urgent"
-                    else "Our Campus Counselling Centre offers confidential online and in-person slots in Wellness Block Room W-102. "
-                )
-                + "You can book a private slot directly or submit a confidential request to our counsellors."
+        reply = (
+            "Thank you for reaching out — you are not alone, and everything you share about wellbeing stays strictly private. "
+            + (
+                "Because this sounds urgent, please don't wait in a booking queue: reach our 24/7 Campus Counselling Helpline at Ext. 5555 (Demo) or Tele-MANAS (14416) immediately. "
+                if priority == "Urgent"
+                else "Our Campus Counselling Centre offers confidential online and in-person slots in Wellness Block Room W-102. "
             )
-            actions = [
-                {"label": "Open Confidential Counselling & Emergency Help", "action": "navigate", "path": "/wellbeing"},
-                {"label": "Send Private Request to Counsellor", "action": "route_query", "category_slug": cat_slug, "priority": priority},
-            ]
-        else:
-            reply = (
-                "Your health comes first. "
-                + (
-                    "For urgent medical help, bypass queues and call the Campus Medical Emergency Desk (Ext. 4444, Demo) or go directly to the Medical Centre (Ground Floor, East Wing). "
-                    if priority == "Urgent"
-                    else "Our Campus Medical Centre is open for walk-in care with shift doctors and nurses. "
-                )
-                + "I can connect you immediately to medical support."
-            )
-            actions = [
-                {"label": "Open Medical & First-Aid Support", "action": "navigate", "path": "/wellbeing?tab=medical"},
-                {"label": "Send Urgent Medical Ticket", "action": "route_query", "category_slug": cat_slug, "priority": priority},
-            ]
+            + "You can book a private slot directly or submit a confidential request to our counsellors."
+        )
+        actions = [
+            {"label": "Open Confidential Counselling & Emergency Help", "action": "navigate", "path": "/wellbeing"},
+            {"label": "Send Private Request to Counsellor", "action": "route_query", "category_slug": cat_slug, "priority": priority},
+        ]
     elif mentions_missing and cat_slug == "academics":
         triage_level = 3
         triage_label = "Academic Material Routing"

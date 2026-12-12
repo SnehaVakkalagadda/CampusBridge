@@ -89,7 +89,10 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getSupportMap: () => request('/api/support-map'),
-  runTriageLab: () => request('/api/triage-lab/run'),
+  getTriageLabResults: () => request('/api/triage-lab/results'),
+  runTriageLab: () => request('/api/triage-lab/run', { method: 'POST' }),
+  screenHelperNote: (text) =>
+    request('/api/helper/screen', { method: 'POST', body: JSON.stringify({ text }) }),
   knowledgeDocs: () => request('/api/assistant/knowledge'),
 
   // Academic Resources & Material Requests

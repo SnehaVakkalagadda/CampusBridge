@@ -19,8 +19,9 @@ from ..models import (
     SupportService,
     User,
 )
-from ..safety import mask_identifiers, screen_risk
+from ..safety import mask_identifiers, screen_medical_emergency, screen_risk
 from ..schemas import HelperConsultRequest
+from pydantic import BaseModel
 from .queries import (
     _notify_crisis_responders,
     _serialize_query,
@@ -36,6 +37,53 @@ GUIDANCE_PATH = Path(__file__).resolve().parent.parent / "data" / "helper_guidan
 def _load_guidance() -> dict:
     with GUIDANCE_PATH.open("r", encoding="utf-8") as f:
         return json.load(f)
+
+
+class HelperScreenRequest(BaseModel):
+    text: str = ""
+
+
+@router.post("/screen")
+def screen_helper_note(
+    payload: HelperScreenRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    risk = screen_risk(payload.text)
+    med_emerg = screen_medical_emergency(payload.text)
+    medical_svc = db.query(SupportService).filter(SupportService.slug == "medical_centre").first()
+    return {
+        "safety": risk,
+        "medical_emergency": med_emerg["is_emergency"],
+        "emergency_panel": {
+            "title": "Emergency – call now",
+            "message": "Stay with your friend if safe and call the Campus Medical Centre or Ambulance directly right now. Do not submit an online form.",
+            "call_now_href": "tel:+919845011223",
+            "contacts": [
+                {
+                    "name": "Campus Medical Centre (Demo)",
+                    "phone": medical_svc.contact_channel if medical_svc else "Ext. 4444 · +91-98450-11223 (Demo)",
+                    "location": medical_svc.location if medical_svc else "East Wing, Ground Floor",
+                    "hours": medical_svc.hours if medical_svc else "24/7 Nurse & Ambulance · Doctor OP 9 AM – 7 PM",
+                    "is_demo": True,
+                },
+                {
+                    "name": "Campus Ambulance Dispatch (Demo)",
+                    "phone": "Ext. 4444 · +91-98450-99108 (Demo)",
+                    "location": "Medical Centre East Gate Bay (2-min dispatch)",
+                    "hours": "24/7",
+                    "is_demo": True,
+                },
+            ],
+            "out_of_hours_alternative": (
+                medical_svc.out_of_hours_alternative
+                if medical_svc and getattr(medical_svc, "out_of_hours_alternative", "")
+                else "After Doctor OP hours: 24/7 Campus Nurse & Ambulance (Ext. 4444 Demo)."
+            ),
+        }
+        if med_emerg["is_emergency"]
+        else None,
+    }
 
 
 @router.get("/guidance")

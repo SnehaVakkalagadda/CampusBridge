@@ -39,8 +39,30 @@ export default function HelperFlow({ onStartOwnSupport, onClose }) {
   const [urgentCallbackDone, setUrgentCallbackDone] = useState(null);
   const [consultResult, setConsultResult] = useState(null);
   const [imminentFromNote, setImminentFromNote] = useState(false);
+  const [medEmergencyPanel, setMedEmergencyPanel] = useState(null);
+  const [medEmergencyToggle, setMedEmergencyToggle] = useState(false);
   const [reminderSent, setReminderSent] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    const trimmed = note.trim();
+    if (!trimmed) {
+      setMedEmergencyPanel(null);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await api.screenHelperNote(trimmed);
+        if (res.safety?.level === 'imminent') {
+          setImminentFromNote(true);
+        }
+        setMedEmergencyPanel(res.medical_emergency ? res.emergency_panel : null);
+      } catch {
+        // ignore transient check
+      }
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [note]);
 
   useEffect(() => {
     let active = true;
@@ -257,6 +279,50 @@ export default function HelperFlow({ onStartOwnSupport, onClose }) {
         </div>
       </div>
 
+      {/* Emergency – Call Now Panel (if medical emergency detected in note or health emergency check) */}
+      {(medEmergencyPanel || medEmergencyToggle) && (
+        <div className="rounded-2xl border-2 border-rose-500 bg-rose-50 p-5 space-y-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-6 w-6 text-rose-700 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1">
+              <h3 className="text-base font-extrabold text-rose-950">
+                {medEmergencyPanel?.title || 'Emergency – call now'}
+              </h3>
+              <p className="text-xs text-rose-900 leading-relaxed">
+                {medEmergencyPanel?.message ||
+                  'Stay with your friend if safe and call Campus Medical Centre or Ambulance directly right now. No form or queue is needed.'}
+              </p>
+            </div>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3 text-xs">
+            {(
+              medEmergencyPanel?.contacts || [
+                { name: 'Campus Medical Centre (Demo)', phone: 'Ext. 4444 · +91-98450-11223 (Demo)', location: 'East Wing, Ground Floor' },
+                { name: 'Campus Ambulance Dispatch (Demo)', phone: 'Ext. 4444 · +91-98450-99108 (Demo)', location: 'Medical Centre East Gate Bay' },
+              ]
+            ).map((c) => (
+              <div key={c.name} className="rounded-xl bg-white border border-rose-200 p-3">
+                <div className="font-bold text-navy-900">{c.name}</div>
+                <div className="font-extrabold text-rose-700 mt-0.5">{c.phone}</div>
+                <div className="text-[11px] text-slate-600">{c.location}</div>
+              </div>
+            ))}
+          </div>
+          {medEmergencyPanel?.out_of_hours_alternative && (
+            <div className="rounded-xl bg-white border border-amber-200 p-2.5 text-[11px] text-slate-800">
+              <strong>Out-of-hours:</strong> {medEmergencyPanel.out_of_hours_alternative}
+            </div>
+          )}
+          <a
+            href={medEmergencyPanel?.call_now_href || 'tel:+919845011223'}
+            className="inline-flex items-center gap-2 rounded-xl bg-rose-700 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-rose-800"
+          >
+            <PhoneCall className="h-4 w-4" aria-hidden="true" />
+            Call now (Medical Centre Demo)
+          </a>
+        </div>
+      )}
+
       {/* Urgent Panel (shown above everything if dangerNow === 'yes', or above guidance if hopelessness / imminent note) */}
       {showUrgentPanel && UrgentPanel}
 
@@ -302,6 +368,21 @@ export default function HelperFlow({ onStartOwnSupport, onClose }) {
                 <div className="font-bold">
                   National Anti-Ragging Helpline: 1800-180-5522 · Campus ICC (Demo): Ext. 1088
                 </div>
+              </div>
+            )}
+
+            {noticed.includes('health') && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 text-xs flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-rose-950">
+                  Is it a medical emergency (fainted, bleeding, unconscious, or trouble breathing)?
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMedEmergencyToggle((v) => !v)}
+                  className="rounded-lg bg-rose-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-rose-800"
+                >
+                  {medEmergencyToggle ? 'Hide Emergency Call Panel' : 'Yes — Show Emergency Call Numbers'}
+                </button>
               </div>
             )}
 

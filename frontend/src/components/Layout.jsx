@@ -38,8 +38,8 @@ const PERSONAS = [
   { key: 'staff', label: 'Prof. Sharma · Subject Coordinator' },
   { key: 'accounts', label: 'Suresh Menon · Accounts Officer' },
   { key: 'icc', label: 'Prof. Nandini · Anti-Ragging / ICC' },
-  { key: 'counsellor', label: 'Dr. Meera · Counsellor' },
-  { key: 'medical', label: 'Dr. Kiran · Medical Officer' },
+  { key: 'counsellor', label: 'Dr. Meera · Lead Counsellor' },
+  { key: 'counsellor_peer', label: 'Dr. Arjun · Counsellor' },
   { key: 'admin', label: 'Dr. Kapoor · Dean Admin' },
 ];
 
@@ -98,7 +98,6 @@ export default function Layout({ children }) {
           items: [
             { to: '/', label: 'Navigator Dashboard', icon: Home },
             { to: '/staff-dashboard', label: 'Navigator Handoff Inbox', icon: Inbox },
-            { to: '/triage-lab', label: 'Triage Test Bench', icon: Activity },
           ],
         },
         {
@@ -114,7 +113,6 @@ export default function Layout({ children }) {
             { to: '/', label: 'Accounts Dashboard', icon: Home },
             { to: '/staff-dashboard', label: 'Handoff Inbox', icon: Inbox },
             { to: '/accounts-desk', label: 'Circulars & Alerts', icon: FileText },
-            { to: '/triage-lab', label: 'Triage Test Bench', icon: Activity },
           ],
         },
         {
@@ -129,7 +127,6 @@ export default function Layout({ children }) {
           items: [
             { to: '/', label: 'ICC Dashboard', icon: Home },
             { to: '/staff-dashboard', label: 'Confidential Handoff Inbox', icon: Inbox },
-            { to: '/triage-lab', label: 'Triage Test Bench', icon: Activity },
           ],
         },
         {
@@ -146,7 +143,6 @@ export default function Layout({ children }) {
             { to: '/staff-dashboard', label: 'Handoff Inbox', icon: Inbox },
             ...(!isHostel ? [{ to: '/resources', label: 'Manage Materials', icon: BookOpen }] : []),
             { to: '/events', label: 'Manage Happenings', icon: CalendarDays },
-            { to: '/triage-lab', label: 'Triage Test Bench', icon: Activity },
           ],
         },
         {
@@ -155,25 +151,23 @@ export default function Layout({ children }) {
         },
       ];
     }
-  } else if (role === 'counsellor' || role === 'medical') {
+  } else if (role === 'counsellor') {
+    const isLeadCounsellor = Boolean(user?.is_lead_counsellor);
     navSections = [
       {
-        title: role === 'medical' ? 'Medical Care' : 'Confidential Care',
+        title: 'Confidential Care',
         items: [
-          { to: '/', label: role === 'medical' ? 'Medical Dashboard' : 'Counsellor Dashboard', icon: Home },
+          { to: '/', label: 'Counsellor Dashboard', icon: Home },
           { to: '/staff-dashboard', label: 'Confidential Handoff Inbox', icon: Inbox },
           { to: '/wellbeing', label: 'Slots & Case Tracker', icon: HeartHandshake },
-          { to: '/triage-lab', label: 'Triage Test Bench', icon: Activity },
+          ...(isLeadCounsellor
+            ? [{ to: '/triage-lab', label: 'Triage Test Bench', icon: Activity, badge: 'Read-Only' }]
+            : []),
         ],
       },
       {
-        title: 'Insights & Campus',
-        items: [
-          ...(role === 'counsellor'
-            ? [{ to: '/admin-analytics', label: 'Mental Health Insights', icon: BarChart3 }]
-            : []),
-          { to: '/campus-map', label: 'Campus Map & Cabins', icon: MapPin },
-        ],
+        title: 'Campus Reference',
+        items: [{ to: '/campus-map', label: 'Campus Map & Cabins', icon: MapPin }],
       },
     ];
   } else {
@@ -184,7 +178,7 @@ export default function Layout({ children }) {
         items: [
           { to: '/admin-analytics', label: 'Insights & Moderation', icon: BarChart3 },
           { to: '/staff-dashboard', label: 'Handoff Inbox', icon: Inbox },
-          { to: '/triage-lab', label: 'Triage Test Bench', icon: Activity, badge: 'Demo' },
+          { to: '/triage-lab', label: 'Triage Test Bench', icon: Activity, badge: 'Full' },
           { to: '/resources', label: 'Manage Materials', icon: BookOpen },
           { to: '/accounts-desk', label: 'Fee Circulars & Alerts', icon: FileText },
           { to: '/events', label: 'Manage Happenings', icon: CalendarDays },
@@ -206,7 +200,7 @@ export default function Layout({ children }) {
     setSwitching(true);
     try {
       const switched = await switchDemoRole(key);
-      if (['staff', 'counsellor', 'medical'].includes(switched.role)) {
+      if (['staff', 'counsellor'].includes(switched.role)) {
         navigate('/staff-dashboard');
       } else if (switched.role === 'admin') {
         navigate('/admin-analytics');

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from .models import OfficeChecklist, SupportService
 from .routers.queries import compute_first_contact_promise
-from .safety import normalize_for_safety, screen_risk
+from .safety import normalize_for_safety, screen_medical_emergency, screen_risk
 from .triage import (
     CATEGORY_RULES,
     _has_keyword,
@@ -30,6 +30,17 @@ DISABILITY_KEYWORDS = [
 EXAM_CELL_KEYWORDS = [
     "hall ticket", "revaluation", "re-evaluation", "arrear", "backlog exam",
     "transcript", "grade card", "marksheet", "exam date", "exam cell",
+]
+
+MEDICAL_KEYWORDS = [
+    "sick", "fever", "injury", "injured", "doctor", "medical", "clinic",
+    "first aid", "first-aid", "hospital", "pain", "bukhar", "tabiyat",
+    "bimar", "health center", "health centre", "allergy", "fracture", "dizzy",
+]
+
+MEDICAL_CERTIFICATE_KEYWORDS = [
+    "medical certificate", "missed exam", "attendance condonation",
+    "attendance shortage", "condonation", "sick leave certificate",
 ]
 
 HINGLISH_MARKERS = [
@@ -88,6 +99,8 @@ def _build_route_dict(
         "typical_wait_days": svc.typical_wait_days,
         "referral_needed": svc.referral_needed,
         "languages": svc.languages,
+        "access_type": getattr(svc, "access_type", "request") or "request",
+        "out_of_hours_alternative": getattr(svc, "out_of_hours_alternative", "") or "",
         "first_contact_promise": promise_label,
     }
 
@@ -217,6 +230,7 @@ def analyze_triage_v2(
 
     detected_lang = detect_language(combined, language)
     risk = screen_risk(combined)
+    med_emerg = screen_medical_emergency(combined)
     services = db.query(SupportService).order_by(SupportService.id).all()
     crisis_svc = _service_by_slug(services, "crisis_line_24x7")
     counselling_svc = _service_by_slug(services, "counselling_centre")
@@ -230,6 +244,65 @@ def analyze_triage_v2(
         crisis_contacts.append(
             {"name": f"{crisis_svc.name} (Demo)", "phone": crisis_svc.contact_channel, "is_demo": True}
         )
+
+    # 0. Acute Medical Emergency (fainted, bleeding, unconscious, can't breathe, ambulance):
+    # Direct call panel ONLY — no form, no ticket queue!
+    if med_emerg["is_emergency"]:
+        routes = []
+        if medical_svc:
+            routes.append(_build_route_dict(
+                medical_svc,
+                "primary",
+                "Emergency – call the Medical Centre or Ambulance directly right now. No form or queue is needed.",
+                "same_day",
+                "Urgent",
+                True,
+            ))
+        return {
+            "safety": risk,
+            "medical_emergency": True,
+            "direct_access_only": True,
+            "emergency_panel": {
+                "title": "Emergency – call now",
+                "message": "Do not wait for an online queue. Call the Medical Centre or Campus Ambulance immediately.",
+                "call_now_href": "tel:+919845011223",
+                "contacts": [
+                    {
+                        "name": "Campus Medical Centre (Demo)",
+                        "phone": medical_svc.contact_channel if medical_svc else "Ext. 4444 · +91-98450-11223 (Demo)",
+                        "location": medical_svc.location if medical_svc else "East Wing, Ground Floor",
+                        "hours": medical_svc.hours if medical_svc else "24/7 Nurse & Ambulance · Doctor OP 9 AM – 7 PM",
+                        "is_demo": True,
+                    },
+                    {
+                        "name": "Campus Ambulance Dispatch (Demo)",
+                        "phone": "Ext. 4444 · +91-98450-99108 (Demo)",
+                        "location": "Medical Centre East Gate Bay (2-min dispatch)",
+                        "hours": "24/7",
+                        "is_demo": True,
+                    },
+                ],
+                "out_of_hours_alternative": (
+                    medical_svc.out_of_hours_alternative
+                    if medical_svc and getattr(medical_svc, "out_of_hours_alternative", "")
+                    else "After Doctor OP hours: 24/7 Campus Nurse & Ambulance (Ext. 4444 Demo) or nearest hospital transfer."
+                ),
+            },
+            "needs": [{"type": "health", "label": "Immediate medical emergency"}],
+            "routes": routes,
+            "follow_up_questions": [],
+            "summary_for_student": "Medical emergency detected — call Campus Medical Centre or Ambulance directly right now.",
+            "detected_language": detected_lang,
+            "confidence": "high",
+            "engine": "rules",
+            "engine_label": "Deterministic safety screen (Emergency direct call)",
+            "crisis_contacts": [],
+            "third_party": None,
+            "while_you_wait": [],
+            "office_checklists": [],
+            "official_sources": [],
+            "declined_clinical_advice": False,
+        }
 
     # 1. Third-party ("worried about someone else") branch: guidance + staff contact, no friend record created
     if risk["is_third_party"] and risk["level"] in ("imminent", "concern"):
@@ -305,11 +378,12 @@ def analyze_triage_v2(
 
     has_conduct = any(_has_keyword(norm, kw) for kw in rules_map["safety_conduct"])
     has_emotional = risk["level"] == "concern" or any(_has_keyword(norm, kw) for kw in rules_map["mental_health"])
-    has_medical = declined_clinical or any(_has_keyword(norm, kw) for kw in rules_map["medical"])
+    is_med_cert = any(_has_keyword(norm_raw, kw) for kw in MEDICAL_CERTIFICATE_KEYWORDS)
+    has_medical = declined_clinical or (any(_has_keyword(norm, kw) for kw in MEDICAL_KEYWORDS) and not is_med_cert)
     has_scholarship = any(_has_keyword(norm, kw) for kw in rules_map["scholarships"])
     has_fees = any(_has_keyword(norm, kw) for kw in rules_map["fees"])
     has_hostel = any(_has_keyword(norm, kw) for kw in rules_map["hostel"])
-    has_exam_cell = any(_has_keyword(norm, kw) for kw in EXAM_CELL_KEYWORDS)
+    has_exam_cell = is_med_cert or any(_has_keyword(norm, kw) for kw in EXAM_CELL_KEYWORDS)
     has_academics = any(_has_keyword(norm, kw) for kw in rules_map["academics"])
     has_admin = any(_has_keyword(norm, kw) for kw in rules_map["administration"])
     has_disability = any(_has_keyword(norm, kw) for kw in DISABILITY_KEYWORDS)
@@ -357,11 +431,11 @@ def analyze_triage_v2(
             False,
         ))
     if has_medical:
-        needs.append({"type": "health", "label": "Medical assessment & first-aid"})
+        needs.append({"type": "health", "label": "Direct medical care & walk-in clinic"})
         reason_med = (
-            "CampusBridge cannot prescribe medication or diagnose symptoms — please visit or call our Campus Medical Officer directly."
+            "CampusBridge cannot prescribe medication or diagnose symptoms — Medical Centre is direct access (call or walk in; no ticket form needed)."
             if declined_clinical
-            else "Walk-in medical officer and nursing support for physical symptoms or medical condonation."
+            else "Medical Centre is direct access — walk in or call the duty clinic directly (no request queue)."
         )
         candidate_routes.append(("medical_centre", "primary", reason_med, "same_day", "High", True))
     if has_disability:
@@ -375,11 +449,19 @@ def analyze_triage_v2(
             False,
         ))
     if has_exam_cell:
-        needs.append({"type": "academic", "label": "Exams, hall tickets or transcripts"})
+        needs.append({
+            "type": "academic",
+            "label": "Medical certificate condonation & Exam Cell" if is_med_cert else "Exams, hall tickets or transcripts",
+        })
+        exam_reason = (
+            "Submit missed-exam or attendance condonation requests to Exam Cell. First checklist step: Get a medical certificate from the Medical Centre."
+            if is_med_cert
+            else "Manages hall tickets, exam timetables, revaluation, and grade cards."
+        )
         candidate_routes.append((
             "exam_cell",
             "primary",
-            "Manages hall tickets, exam timetables, revaluation, and grade cards.",
+            exam_reason,
             "appointment",
             "High",
             False,
@@ -491,16 +573,48 @@ def analyze_triage_v2(
         else "fees" if has_fees
         else "hostel" if has_hostel
         else "academics" if has_academics or has_exam_cell
-        else "medical" if has_medical
         else "administration"
     )
     docs = search_knowledge_docs(db, combined, cat_for_docs)
     checklists = (
         db.query(OfficeChecklist)
-        .filter(OfficeChecklist.category_slug == cat_for_docs)
+        .filter(OfficeChecklist.category_slug == ("administration" if is_med_cert else cat_for_docs))
         .limit(2)
         .all()
     )
+
+    checklist_items = [
+        {
+            "id": c.id,
+            "office_code": c.office_code,
+            "office_name": c.office_name,
+            "visit_purpose": c.visit_purpose,
+            "required_documents": [line.strip() for line in c.required_documents.splitlines() if line.strip()],
+            "office_counter": c.office_counter,
+            "estimated_time": c.estimated_time,
+        }
+        for c in checklists
+    ]
+    if is_med_cert:
+        has_cert_chk = any(
+            "Get a medical certificate from the Medical Centre" in d
+            for item in checklist_items
+            for d in item["required_documents"]
+        )
+        if not has_cert_chk:
+            checklist_items.insert(0, {
+                "id": 9001,
+                "office_code": "ADM",
+                "office_name": "Exam Cell (Admin Block ADM-103)",
+                "visit_purpose": "Missed Exam / Attendance Condonation on Medical Grounds",
+                "required_documents": [
+                    "Get a medical certificate from the Medical Centre",
+                    "College ID Card",
+                    "Missed Exam / Condonation Application Form (signed by HOD)",
+                ],
+                "office_counter": "Admin Block · Room ADM-103 (Exam Cell)",
+                "estimated_time": "20 mins",
+            })
 
     extra_contacts = []
     if has_conduct:
@@ -510,11 +624,16 @@ def analyze_triage_v2(
             "is_demo": False,
         })
 
+    direct_only = bool(routes and routes[0].get("access_type") == "direct" and len(routes) == 1)
+
     return {
         "safety": risk,
+        "medical_emergency": False,
+        "direct_access_only": direct_only,
+        "emergency_panel": None,
         "needs": needs,
         "routes": routes,
-        "follow_up_questions": follow_ups,
+        "follow_up_questions": [] if direct_only else follow_ups,
         "summary_for_student": _format_student_summary(combined, needs, routes, detected_lang),
         "detected_language": detected_lang,
         "confidence": confidence,
@@ -523,18 +642,7 @@ def analyze_triage_v2(
         "crisis_contacts": extra_contacts if has_conduct else (crisis_contacts if risk["level"] == "concern" else []),
         "third_party": None,
         "while_you_wait": while_you_wait,
-        "office_checklists": [
-            {
-                "id": c.id,
-                "office_code": c.office_code,
-                "office_name": c.office_name,
-                "visit_purpose": c.visit_purpose,
-                "required_documents": [line.strip() for line in c.required_documents.splitlines() if line.strip()],
-                "office_counter": c.office_counter,
-                "estimated_time": c.estimated_time,
-            }
-            for c in checklists
-        ],
+        "office_checklists": checklist_items,
         "official_sources": [
             {
                 "id": d.id,

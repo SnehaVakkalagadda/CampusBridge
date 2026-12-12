@@ -8,10 +8,10 @@ export default function TriageLabPage() {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const runSuite = async () => {
+  const loadResults = async () => {
     setLoading(true);
     try {
-      const data = await api.runTriageLab();
+      const data = await api.getTriageLabResults();
       setReport(data);
     } catch (err) {
       showToast(err.message, 'error');
@@ -20,8 +20,21 @@ export default function TriageLabPage() {
     }
   };
 
+  const runSuite = async () => {
+    setLoading(true);
+    try {
+      const data = await api.runTriageLab();
+      setReport(data);
+      showToast(`Executed ${data.total} live checks (${data.passed_count} passed).`);
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    runSuite();
+    loadResults();
   }, []);
 
   return (
@@ -32,18 +45,24 @@ export default function TriageLabPage() {
             Triage &amp; Safety Test Bench
           </h1>
           <p className="text-sm text-slate-700">
-            Runs the live deterministic safety, word-boundary, multilingual, and dual-route checks directly through the backend API.
+            Deterministic safety, word-boundary, multilingual, emergency, and dual-route checks verified against backend API.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={runSuite}
-          disabled={loading}
-          className="btn-primary text-xs shrink-0"
-        >
-          <Play className="h-3.5 w-3.5" aria-hidden="true" />
-          {loading ? 'Running...' : 'Re-run All Checks'}
-        </button>
+        {report?.can_run ? (
+          <button
+            type="button"
+            onClick={runSuite}
+            disabled={loading}
+            className="btn-primary text-xs shrink-0"
+          >
+            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+            {loading ? 'Running...' : 'Re-run All Checks'}
+          </button>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 shrink-0">
+            Read-Only View (Lead Counsellor)
+          </span>
+        )}
       </div>
 
       {report && (

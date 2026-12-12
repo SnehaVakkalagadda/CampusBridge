@@ -40,21 +40,20 @@ function AppRoutes() {
   }
 
   const isStudentOrMentor = user.role === 'student' || user.role === 'mentor';
-  const isStaffOps = ['staff', 'counsellor', 'medical', 'admin'].includes(user.role);
+  const isStaffOps = ['staff', 'counsellor', 'admin'].includes(user.role);
   const isAccountsOrAdmin =
     user.role === 'admin' || (user.role === 'staff' && user.department_code === 'ACCOUNTS');
   const canManageMaterials =
-    !['counsellor', 'medical'].includes(user.role) &&
-    user.department_code !== 'ACCOUNTS' &&
-    user.department_code !== 'HOSTEL' &&
-    user.department_code !== 'ANTI_RAGGING' &&
-    user.department_code !== 'STUDENT_SUPPORT';
+    user.role === 'admin' ||
+    (user.role === 'staff' &&
+      !['ACCOUNTS', 'HOSTEL', 'ANTI_RAGGING', 'STUDENT_SUPPORT'].includes(user.department_code));
   const canManageEvents =
-    !['counsellor', 'medical'].includes(user.role) &&
-    user.department_code !== 'ACCOUNTS' &&
-    user.department_code !== 'ANTI_RAGGING' &&
-    user.department_code !== 'STUDENT_SUPPORT';
-  const canViewInsights = ['admin', 'counsellor'].includes(user.role);
+    user.role === 'admin' ||
+    (user.role === 'staff' &&
+      !['ACCOUNTS', 'ANTI_RAGGING', 'STUDENT_SUPPORT'].includes(user.department_code));
+  const canViewInsights = user.role === 'admin';
+  const canViewTriageBench =
+    user.role === 'admin' || (user.role === 'counsellor' && Boolean(user.is_lead_counsellor));
 
   return (
     <Routes>
@@ -75,14 +74,14 @@ function AppRoutes() {
                 <Route path="/community" element={isStudentOrMentor ? <CommunityPage /> : <Navigate to="/" replace />} />
                 <Route
                   path="/wellbeing"
-                  element={isStudentOrMentor || ['counsellor', 'medical'].includes(user.role) ? <WellbeingPage /> : <Navigate to="/" replace />}
+                  element={isStudentOrMentor || user.role === 'counsellor' ? <WellbeingPage /> : <Navigate to="/" replace />}
                 />
                 <Route path="/campus-map" element={<CampusMapPage />} />
                 <Route path="/events" element={canManageEvents ? <EventsPage /> : <Navigate to="/" replace />} />
                 <Route path="/experiences" element={isStudentOrMentor ? <ExperiencesPage /> : <Navigate to="/" replace />} />
                 <Route path="/staff-dashboard" element={isStaffOps ? <StaffDashboardPage /> : <Navigate to="/" replace />} />
                 <Route path="/admin-analytics" element={canViewInsights ? <AdminAnalyticsPage /> : <Navigate to="/" replace />} />
-                <Route path="/triage-lab" element={isStaffOps ? <TriageLabPage /> : <Navigate to="/" replace />} />
+                <Route path="/triage-lab" element={canViewTriageBench ? <TriageLabPage /> : <Navigate to="/" replace />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </ErrorBoundary>

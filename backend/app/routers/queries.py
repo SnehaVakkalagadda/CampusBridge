@@ -31,7 +31,7 @@ from ..triage import build_concise_summary, detect_category_and_priority, search
 router = APIRouter(prefix="/api/queries", tags=["Queries & Smart Routing"])
 
 SLA_HOURS_BY_PRIORITY = {"Urgent": 4, "High": 24, "Normal": 48}
-SENSITIVE_CATEGORIES = {"mental_health", "medical", "safety_conduct", "fees", "scholarships"}
+SENSITIVE_CATEGORIES = {"mental_health", "safety_conduct", "fees", "scholarships", "navigator"}
 
 
 def generate_ticket_alias() -> str:
@@ -157,7 +157,7 @@ def evaluate_auto_escalations(db: Session) -> list:
             q.priority = "Urgent"
 
         cat_slug = q.category.slug if q.category else ""
-        is_clinical = cat_slug in ("mental_health", "medical")
+        is_clinical = cat_slug == "mental_health"
         is_sensitive = bool(q.category and q.category.is_sensitive) or cat_slug in SENSITIVE_CATEGORIES
         q.is_escalated = True
         q.escalated_at = now
@@ -215,10 +215,8 @@ def _can_staff_view_query(user: User, q: Query) -> bool:
 
     if role == "counsellor":
         return cat_slug == "mental_health"
-    if role == "medical":
-        return cat_slug == "medical"
     if role == "staff":
-        if cat_slug in ("mental_health", "medical"):
+        if cat_slug == "mental_health":
             return False
         if cat_slug == "safety_conduct":
             return bool(user.department and user.department.code == "ANTI_RAGGING")
@@ -230,7 +228,7 @@ def _can_staff_view_query(user: User, q: Query) -> bool:
             return q.routed_department_id == user.department_id or q.assigned_to_id == user.id
         return not is_sensitive
     if role == "admin":
-        return cat_slug not in ("mental_health", "medical")
+        return cat_slug != "mental_health"
     if role == "mentor":
         # Mentors NEVER see safety_conduct, clinical, navigator, or sensitive tickets
         return (
@@ -245,14 +243,12 @@ def _is_eligible_assignee(target_user: User, q: Query) -> bool:
     if not target_user or not target_user.is_active:
         return False
     role_name = target_user.role.name
-    if role_name not in ("staff", "counsellor", "medical"):
+    if role_name not in ("staff", "counsellor"):
         return False
     cat_slug = q.category.slug if q.category else ""
     dept_code = target_user.department.code if target_user.department else ""
     if cat_slug == "mental_health":
         return role_name == "counsellor"
-    if cat_slug == "medical":
-        return role_name == "medical" or dept_code == "MEDICAL"
     if cat_slug == "safety_conduct":
         return dept_code == "ANTI_RAGGING"
     if cat_slug in ("fees", "scholarships"):
@@ -416,7 +412,7 @@ def list_eligible_assignees(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if current_user.role.name not in ("staff", "counsellor", "medical", "admin"):
+    if current_user.role.name not in ("staff", "counsellor", "admin"):
         raise HTTPException(status_code=403, detail="Staff access required.")
     q = db.query(Query).options(joinedload(Query.category)).filter(Query.id == query_id).first()
     if not q:
@@ -446,6 +442,12 @@ def create_query(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if payload.category_slug == "medical":
+        raise HTTPException(
+            status_code=400,
+            detail="Medical Centre is direct walk-in/phone access — no ticket is created. For missed-exam medical certificates, use Exam Cell / General Administration.",
+        )
+
     combined_text = f"{payload.title}. {payload.description} {payload.subject_context or ''}"
     risk = screen_risk(combined_text)
 
@@ -499,7 +501,7 @@ def create_query(
                 User.department_id == dept.id,
                 User.id != current_user.id,
                 User.is_active == True,
-                Role.name.in_(["staff", "counsellor", "medical", "admin"]),
+                Role.name.in_(["staff", "counsellor", "admin"]),
             )
             .first()
         )
@@ -523,7 +525,7 @@ def create_query(
     if risk["level"] == "imminent" and not approved_summary:
         approved_summary = "Urgent wellbeing check-in requested. Student needs immediate callback from Counselling team."
 
-    is_clinical = detected_slug in ("mental_health", "medical", "safety_conduct") or risk["level"] == "imminent"
+    is_clinical = detected_slug in ("mental_health", "safety_conduct") or risk["level"] == "imminent"
     promise_dt, promise_label = compute_first_contact_promise(priority, is_clinical)
     sla_hours = 4 if (priority == "Urgent" or risk["level"] == "imminent") else SLA_HOURS_BY_PRIORITY.get(priority, 24)
 
@@ -691,7 +693,7 @@ def trigger_escalation_sweep(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if current_user.role.name not in ("admin", "staff", "counsellor", "medical"):
+    if current_user.role.name not in ("admin", "staff", "counsellor"):
         raise HTTPException(status_code=403, detail="Staff or Admin role required.")
     escalated_codes = evaluate_auto_escalations(db)
     return {"ok": True, "escalated_count": len(escalated_codes), "escalated_tickets": escalated_codes}
@@ -704,7 +706,7 @@ def simulate_ticket_overdue(
     db: Session = Depends(get_db),
 ):
     """Demo helper: ages an open ticket past its SLA/promise and runs auto-escalation immediately."""
-    if current_user.role.name not in ("admin", "staff", "counsellor", "medical"):
+    if current_user.role.name not in ("admin", "staff", "counsellor"):
         raise HTTPException(status_code=403, detail="Staff or Admin role required.")
     q = db.query(Query).filter(Query.id == query_id).first()
     if not q:
@@ -970,7 +972,7 @@ def change_query_route(
                 .filter(
                     User.department_id == dept.id,
                     User.is_active == True,
-                    Role.name.in_(["staff", "counsellor", "medical", "admin"]),
+                    Role.name.in_(["staff", "counsellor", "admin"]),
                 )
                 .first()
             )

@@ -25,8 +25,8 @@ def get_analytics(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if current_user.role.name not in ("admin", "counsellor"):
-        raise HTTPException(status_code=403, detail="Analytics & insights are restricted to Administrator or Counsellor.")
+    if current_user.role.name != "admin":
+        raise HTTPException(status_code=403, detail="Admin Analytics & Insights are restricted to Dean / Administrator only.")
 
     evaluate_auto_escalations(db)
     queries = db.query(Query).options(joinedload(Query.category), joinedload(Query.routed_department)).all()

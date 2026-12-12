@@ -67,7 +67,8 @@ CampusBridge never relies on an LLM for crisis or misconduct detection:
 | **Guided Get Support (`/get-support`)** | 6-step student triage: Privacy, Multilingual Input + Voice, Skippable Follow-Ups, Dual Routing, Tell-It-Once Approval, 3-Day Check-In | Backend + Build Verified (`pytest`) |
 | **Helper Flow ("Worried about someone else")** | `HelperFlow.jsx` + `POST /api/helper/consult`: danger check, noticed chips, static EN/HI/TE Ask-Listen-Connect guide (`helper_guidance.json`), identifier masking (`mask_identifiers`), friend-free records, 2-day check-in | Backend + Build Verified (`pytest`; browser walkthrough pending Chrome DevTools) |
 | **Student Support Navigator (`/support-navigator`)** | `SupportNavigatorPage.jsx` + `/api/navigator/*`: live/offline availability card, In-app chat/Callback/Walk-in form, 4 slots, safety screen, Navigator inbox (`navigator@campusbridge.edu`) with downstream service routing, React `ErrorBoundary` | Backend + Build Verified (`pytest`; browser walkthrough pending Chrome DevTools) |
-| **Safety & Risk Screening (`safety.py`)** | Word-boundary deterministic crisis check + category/priority override + per-ticket alias + medical/ICC role isolation | Verified (`20 passed` in `pytest`) |
+| **Safety & Risk Screening (`safety.py`)** | Word-boundary deterministic crisis check + medical emergency panel + category/priority override + per-ticket alias + ICC role isolation | Verified (`pytest`) |
+| **Triage Test Bench (`/triage-lab`)** | Role-gated benchmark view (`GET /api/triage-lab/results`, `POST /api/triage-lab/run`): Admin full access, Lead Counsellor read-only, 403 for all others; Analytics admin-only | Verified (`pytest`) |
 
 ## 5. What Is Real vs. Seeded Demo vs. Roadmap
 
@@ -92,10 +93,10 @@ All seeded accounts use password `password123` (or 1-click sign-in on LoginPage 
 | **Support Navigator** | `navigator@campusbridge.edu` | Navigator Inbox (`STUDENT_SUPPORT`), claim, reply, route downstream |
 | **Faculty / Coordinator** | `prof.sharma@campusbridge.edu` | Department Handoff Inbox, Upload Materials, Events |
 | **Accounts & Fees** | `accounts.officer@campusbridge.edu` | Fee/scholarship Handoff Inbox, Fee Circulars & Alerts |
-| **Anti-Ragging / ICC** | `icc.officer@campusbridge.edu` | Confidential `safety_conduct` Handoff Inbox |
-| **Counsellor** | `dr.meera@campusbridge.edu` | Confidential Care Inbox (`Helper asking about a friend` badge), Slots |
-| **Medical Officer** | `dr.kiran@campusbridge.edu` | Direct medical & urgent health requests (`MEDICAL`) |
-| **Administrator** | `dean.admin@campusbridge.edu` | Insights & Moderation, `/triage-lab`, Escalations |
+| **Anti-Ragging / ICC** | `icc.officer@campusbridge.edu` | Confidential `safety_conduct` Handoff Inbox (isolated from peers/faculty) |
+| **Lead Counsellor** | `dr.meera@campusbridge.edu` | Confidential Care Inbox (`Helper asking about a friend` badge), Slots & Read-Only `/triage-lab` |
+| **Counsellor** | `arjun.counsellor@campusbridge.edu` | Confidential Care Inbox, Wellbeing Slots & Case Tracker (no Test Bench, no Analytics) |
+| **Administrator (Dean)** | `dean.admin@campusbridge.edu` | Insights & Moderation (`/admin-analytics`), Full `/triage-lab`, Escalations |
 
 ---
 

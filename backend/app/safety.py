@@ -130,3 +130,39 @@ def mask_identifiers(text: str) -> str:
         flags=re.IGNORECASE,
     )
     return masked
+
+
+MEDICAL_EMERGENCY_PHRASES = [
+    "fainted",
+    "faint",
+    "bleeding",
+    "heavy bleeding",
+    "unconscious",
+    "not breathing",
+    "can't breathe",
+    "cant breathe",
+    "cannot breathe",
+    "trouble breathing",
+    "chest pain",
+    "seizure",
+    "collapsed",
+    "medical emergency",
+    "ambulance",
+]
+
+
+def screen_medical_emergency(text: str) -> Dict:
+    """
+    Deterministic check for acute physical medical emergencies
+    (fainted, bleeding, unconscious, can't breathe, chest pain, ambulance).
+    Returns direct-call emergency guidance rather than creating a ticket queue.
+    """
+    norm_text = normalize_for_safety(text)
+    norm_no_apos = norm_text.replace("'", "")
+    matched = [
+        p for p in MEDICAL_EMERGENCY_PHRASES if _phrase_matches(norm_text, norm_no_apos, p)
+    ]
+    return {
+        "is_emergency": bool(matched),
+        "matched": matched,
+    }

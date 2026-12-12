@@ -77,10 +77,10 @@ def get_support_info():
         "medical_service": {
             "location": "Campus Medical Centre, Ground Floor, East Wing",
             "hours": "24/7 First-Aid & Nurse · Doctor OP: 9:00 AM – 7:00 PM (Walk-in, No Slot Needed)",
-            "privacy_promise": "General medical and first-aid support is walk-in for immediate care. Medical details are restricted to the on-duty Medical Officer and Nurse.",
+            "privacy_promise": "General medical and first-aid support is walk-in for immediate care. Clinical notes remain private with the Campus Medical Centre duty doctor and nurse.",
             "duty_roster": [
                 {
-                    "role": "Shift Medical Officer (Doctor)",
+                    "role": "Shift Duty Doctor (OP Clinic)",
                     "name": "Dr. Kiran Deshmukh (MBBS)",
                     "shift": "Morning & Afternoon OP · 9:00 AM – 7:00 PM",
                     "location": "Medical Centre, Cabin MED-01 (East Wing)",

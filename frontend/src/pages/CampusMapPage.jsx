@@ -559,7 +559,6 @@ export default function CampusMapPage() {
                   <option value="administration">Administration</option>
                   <option value="academics">Academics</option>
                   <option value="hostel">Hostel</option>
-                  <option value="medical">Medical</option>
                 </select>
               </div>
               <input

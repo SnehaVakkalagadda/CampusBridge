@@ -196,31 +196,57 @@ def test_student_category_override_on_ideation(client: TestClient):
     assert any(q["id"] == created["id"] for q in coun_inbox)
 
 
-# 14: Urgent medical ticket visible to assigned doctor
-def test_urgent_medical_ticket_visible_to_doctor(client: TestClient):
+# 14: Medical Centre direct access, emergency panel, certificate -> Exam Cell, and no medical tickets/role
+def test_medical_direct_access_emergency_and_exam_certificate(client: TestClient):
     stu = _demo_token(client, "student")
-    medical = _demo_token(client, "medical")
-    counsellor = _demo_token(client, "counsellor")
 
-    res = client.post(
-        "/api/queries",
-        json={
-            "title": "Severe chest pain and fever in hostel",
-            "description": "High fever 103F and dizziness, emergency medical doctor needed.",
-            "is_anonymous": False,
-        },
+    # "medical" demo role removed
+    bad_demo = client.post("/api/auth/demo-login", json={"role": "medical"})
+    assert bad_demo.status_code == 400
+
+    # Medical Centre is marked direct access with out-of-hours alternative
+    smap = client.get("/api/support-map").json()
+    med_svc = next(s for s in smap if s["slug"] == "medical_centre")
+    assert med_svc["access_type"] == "direct"
+    assert len(med_svc["out_of_hours_alternative"]) > 0
+
+    # Medical emergency phrase in triage & helper screen -> Emergency panel, no follow-ups, no form
+    emerg = client.post(
+        "/api/assistant/triage-v2",
+        json={"message": "my friend fainted in the hostel"},
         headers=_auth_headers(stu),
     )
-    assert res.status_code == 200
-    med_q = res.json()
-    assert med_q["category"]["slug"] == "medical"
-    assert med_q["priority"] == "Urgent"
+    assert emerg.status_code == 200
+    edata = emerg.json()
+    assert edata["medical_emergency"] is True
+    assert edata["emergency_panel"]["title"] == "Emergency – call now"
+    assert edata["follow_up_questions"] == []
 
-    doc_inbox = client.get("/api/queries/inbox", headers=_auth_headers(medical)).json()
-    assert any(q["id"] == med_q["id"] for q in doc_inbox)
+    helper_emerg = client.post(
+        "/api/helper/screen",
+        json={"text": "my friend fainted in the hostel"},
+        headers=_auth_headers(stu),
+    )
+    assert helper_emerg.status_code == 200
+    assert helper_emerg.json()["medical_emergency"] is True
 
-    coun_inbox = client.get("/api/queries/inbox", headers=_auth_headers(counsellor)).json()
-    assert all(q["id"] != med_q["id"] for q in coun_inbox)
+    # Medical certificate need -> Exam Cell + checklist item "Get a medical certificate from the Medical Centre"
+    cert = client.post(
+        "/api/assistant/triage-v2",
+        json={"message": "I missed an exam due to fever and need medical certificate condonation"},
+        headers=_auth_headers(stu),
+    ).json()
+    assert cert["routes"][0]["slug"] == "exam_cell"
+    all_docs = [d for chk in cert["office_checklists"] for d in chk["required_documents"]]
+    assert any("Get a medical certificate from the Medical Centre" in d for d in all_docs)
+
+    # Creating a ticket with explicit category_slug="medical" is blocked
+    no_med_q = client.post(
+        "/api/queries",
+        json={"title": "Fever check", "description": "Need doctor checkup", "category_slug": "medical"},
+        headers=_auth_headers(stu),
+    )
+    assert no_med_q.status_code == 400
 
 
 # Additional P0 regressions
@@ -495,3 +521,43 @@ def test_support_navigator_workflow_visibility_safety_and_anonymity(client: Test
 
     coun_inbox = client.get("/api/queries/inbox", headers=_auth_headers(counsellor)).json()
     assert any(x["id"] == crisis_data["query"]["id"] for x in coun_inbox)
+
+
+def test_triage_bench_and_analytics_role_permissions_and_nonempty_queues(client: TestClient):
+    admin = _demo_token(client, "admin")
+    lead_counsellor = _demo_token(client, "counsellor")  # is_lead_counsellor = True
+    other_counsellor = _demo_token(client, "counsellor_peer")  # is_lead_counsellor = False
+    denied_roles = ["student", "priya", "mentor", "staff", "accounts", "icc", "navigator"]
+
+    # Admin has full access to Triage Test Bench (results + run) and Admin Analytics
+    res_admin_view = client.get("/api/triage-lab/results", headers=_auth_headers(admin))
+    assert res_admin_view.status_code == 200
+    assert res_admin_view.json()["can_run"] is True
+    assert res_admin_view.json()["passed_count"] == res_admin_view.json()["total"]
+
+    res_admin_run = client.post("/api/triage-lab/run", headers=_auth_headers(admin))
+    assert res_admin_run.status_code == 200
+    assert client.get("/api/admin/analytics", headers=_auth_headers(admin)).status_code == 200
+
+    # Lead Counsellor (Dr. Meera) has read-only access to Test Bench results ONLY, 403 on run & analytics
+    res_lead_view = client.get("/api/triage-lab/results", headers=_auth_headers(lead_counsellor))
+    assert res_lead_view.status_code == 200
+    assert res_lead_view.json()["read_only"] is True
+    assert res_lead_view.json()["can_run"] is False
+    assert client.post("/api/triage-lab/run", headers=_auth_headers(lead_counsellor)).status_code == 403
+    assert client.get("/api/triage-lab/run", headers=_auth_headers(lead_counsellor)).status_code == 403
+    assert client.get("/api/admin/analytics", headers=_auth_headers(lead_counsellor)).status_code == 403
+
+    # Regular counsellor & every other role get 403 on both /results and /run
+    for role_key in denied_roles + ["counsellor_peer"]:
+        tok = _demo_token(client, role_key)
+        assert client.get("/api/triage-lab/results", headers=_auth_headers(tok)).status_code == 403
+        assert client.post("/api/triage-lab/run", headers=_auth_headers(tok)).status_code == 403
+        assert client.get("/api/triage-lab/run", headers=_auth_headers(tok)).status_code == 403
+        assert client.get("/api/admin/analytics", headers=_auth_headers(tok)).status_code == 403
+
+    # Seeded queues: every receiving staff role has >= 1 realistic item
+    for receiving_role in ["staff", "accounts", "icc", "navigator", "counsellor", "admin"]:
+        tok = _demo_token(client, receiving_role)
+        inbox = client.get("/api/queries/inbox", headers=_auth_headers(tok)).json()
+        assert len(inbox) >= 1, f"Expected non-empty inbox for {receiving_role}"

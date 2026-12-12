@@ -52,6 +52,7 @@ class User(Base):
     department_id = Column(Integer, ForeignKey("departments.id"), nullable=True)
     designation = Column(String(120), default="")
     phone = Column(String(30), default="")
+    is_lead_counsellor = Column(Boolean, default=False)
     avatar_color = Column(String(30), default="#0D9488")
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -472,4 +473,6 @@ class SupportService(Base):
     is_crisis = Column(Boolean, default=False)
     languages = Column(String(120), default="English, Hindi, Telugu")
     department_code = Column(String(30), nullable=True)
+    access_type = Column(String(20), default="request")  # direct | request
+    out_of_hours_alternative = Column(String(250), default="")
     interim_options = Column(Text, default="")  # JSON list of verified while-you-wait options

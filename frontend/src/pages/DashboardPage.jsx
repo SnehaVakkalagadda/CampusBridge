@@ -34,14 +34,17 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
 
   const role = user?.role || 'student';
-  const isAccounts = role === 'staff' && user?.department_code === 'ACCOUNTS';
-  const isHostel = role === 'staff' && user?.department_code === 'HOSTEL';
+  const deptCode = user?.department_code;
+  const isAccounts = role === 'staff' && deptCode === 'ACCOUNTS';
+  const isHostel = role === 'staff' && deptCode === 'HOSTEL';
+  const isIcc = role === 'staff' && deptCode === 'ANTI_RAGGING';
+  const isNavigator = role === 'staff' && deptCode === 'STUDENT_SUPPORT';
   const isAcademicStaff =
-    (role === 'staff' &&
-      !['ACCOUNTS', 'HOSTEL', 'ANTI_RAGGING', 'STUDENT_SUPPORT'].includes(user?.department_code)) ||
+    (role === 'staff' && !['ACCOUNTS', 'HOSTEL', 'ANTI_RAGGING', 'STUDENT_SUPPORT'].includes(deptCode)) ||
     role === 'admin';
   const isStudentOrMentor = role === 'student' || role === 'mentor';
-  const isStaffOps = ['staff', 'counsellor', 'medical', 'admin'].includes(role);
+  const isStaffOps = ['staff', 'counsellor', 'admin'].includes(role);
+  const isLeadCounsellor = role === 'counsellor' && Boolean(user?.is_lead_counsellor);
 
   useEffect(() => {
     let active = true;
@@ -103,43 +106,74 @@ export default function DashboardPage() {
               Welcome, {user?.full_name}
             </h1>
             <p className="text-sm sm:text-base text-slate-200 leading-relaxed">
-              {role === 'counsellor'
-                ? 'Manage confidential counselling appointments, urgent care queries, and privacy-protected student support.'
+              {role === 'admin'
+                ? 'Oversee campus-wide triage health, monitor escalated queues, moderate student voices, and run live Triage Test Bench audits.'
+                : role === 'counsellor'
+                ? 'Manage confidential counselling appointments, review mental-health and helper care handoffs, and maintain private continuity of care.'
+                : isNavigator
+                ? 'Connect directly with students unsure which office fits their needs and hand off approved summaries downstream without extra steps.'
+                : isIcc
+                ? 'Review confidential ragging, harassment, and campus safety conduct reports completely isolated from mentors and academic staff.'
                 : isAccounts
-                ? 'Respond privately to fee & scholarship queries, publish or update official fee circulars, and broadcast scholarship alerts to students.'
-                : 'Respond to smart-routed department queries, upload or update requested study materials, and publish or close campus happenings.'}
+                ? 'Respond privately to fee & scholarship handoffs, update official fee circulars, and broadcast scholarship alerts to students.'
+                : isHostel
+                ? 'Resolve hostel room, Wi-Fi, mess, and residential support handoffs for hostel residents.'
+                : 'Respond to smart-routed department queries, upload or update requested study materials, and manage academic happenings.'}
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
               <Link to="/staff-dashboard" className="btn-primary">
-                <Inbox className="h-4 w-4" />
-                {isAccounts ? `Fee & Scholarship Inbox (${openCount} open)` : `Open Routing Inbox (${openCount} open)`}
+                <Inbox className="h-4 w-4" aria-hidden="true" />
+                {isAccounts
+                  ? `Fee & Scholarship Inbox (${openCount} open)`
+                  : isNavigator
+                  ? `Navigator Handoff Inbox (${openCount} open)`
+                  : isIcc
+                  ? `Confidential ICC Inbox (${openCount} open)`
+                  : `Open Handoff Inbox (${openCount} open)`}
               </Link>
-              {role === 'counsellor' ? (
+              {role === 'admin' ? (
+                <>
+                  <Link to="/admin-analytics" className="btn-secondary text-navy-900">
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    Insights &amp; Moderation
+                  </Link>
+                  <Link to="/triage-lab" className="btn-secondary text-navy-900">
+                    <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                    Triage Test Bench
+                  </Link>
+                  <Link to="/events" className="btn-secondary text-navy-900">
+                    <CalendarDays className="h-4 w-4" aria-hidden="true" />
+                    Manage Events
+                  </Link>
+                </>
+              ) : role === 'counsellor' ? (
                 <>
                   <Link to="/wellbeing" className="btn-secondary text-navy-900">
-                    <HeartHandshake className="h-4 w-4" />
+                    <HeartHandshake className="h-4 w-4" aria-hidden="true" />
                     Counselling Slots &amp; Case Tracker
                   </Link>
-                  <Link to="/admin-analytics" className="btn-secondary text-navy-900">
-                    <Sparkles className="h-4 w-4" />
-                    Mental Health Insights
-                  </Link>
+                  {isLeadCounsellor && (
+                    <Link to="/triage-lab" className="btn-secondary text-navy-900">
+                      <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                      Triage Test Bench (Read-Only)
+                    </Link>
+                  )}
                 </>
               ) : isAccounts ? (
                 <Link to="/accounts-desk" className="btn-secondary text-navy-900">
-                  <FileText className="h-4 w-4" />
+                  <FileText className="h-4 w-4" aria-hidden="true" />
                   Circulars &amp; Scholarship Alerts
                 </Link>
-              ) : (
+              ) : isNavigator || isIcc ? null : (
                 <>
                   {isAcademicStaff && (
                     <Link to="/resources" className="btn-secondary text-navy-900">
-                      <FilePlus2 className="h-4 w-4" />
+                      <FilePlus2 className="h-4 w-4" aria-hidden="true" />
                       Manage Materials ({materialRequests.length} requested)
                     </Link>
                   )}
                   <Link to="/events" className="btn-secondary text-navy-900">
-                    <CalendarDays className="h-4 w-4" />
+                    <CalendarDays className="h-4 w-4" aria-hidden="true" />
                     Manage Events
                   </Link>
                 </>
