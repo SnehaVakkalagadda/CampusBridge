@@ -21,6 +21,7 @@ export default function StaffDashboardPage() {
   const [queries, setQueries] = useState([]);
   const [materialRequests, setMaterialRequests] = useState([]);
   const [selectedQuery, setSelectedQuery] = useState(null);
+  const [eligibleAssignees, setEligibleAssignees] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [replyText, setReplyText] = useState('');
@@ -34,7 +35,7 @@ export default function StaffDashboardPage() {
   });
 
   const isAcademicStaff =
-    (user?.role === 'staff' && !['ACCOUNTS', 'HOSTEL'].includes(user?.department_code)) ||
+    (user?.role === 'staff' && !['ACCOUNTS', 'HOSTEL', 'ANTI_RAGGING'].includes(user?.department_code)) ||
     user?.role === 'admin';
   const isAccounts = user?.department_code === 'ACCOUNTS';
 
@@ -60,6 +61,40 @@ export default function StaffDashboardPage() {
   useEffect(() => {
     loadData();
   }, [statusFilter, priorityFilter, user?.role]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadAssignees() {
+      if (!selectedQuery?.id) {
+        setEligibleAssignees([]);
+        return;
+      }
+      try {
+        const list = await api.getEligibleAssignees(selectedQuery.id);
+        if (active) setEligibleAssignees(list);
+      } catch {
+        if (active) setEligibleAssignees([]);
+      }
+    }
+    loadAssignees();
+    return () => {
+      active = false;
+    };
+  }, [selectedQuery?.id]);
+
+  const handleReassign = async (assigneeId) => {
+    if (!selectedQuery || !assigneeId) return;
+    try {
+      const updated = await api.updateQueryStatus(selectedQuery.id, {
+        assigned_to_id: Number(assigneeId),
+      });
+      setSelectedQuery(updated);
+      await loadData();
+      showToast('Case reassigned to eligible staff member.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
 
   const handleStatusChange = async (queryId, newStatus) => {
     try {
@@ -139,19 +174,20 @@ export default function StaffDashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-navy-900">
-            Smart Query Routing Inbox · {user?.department_name || user?.role_display}
+            Handoff Inbox · {user?.department_name || user?.role_display}
           </h1>
           <p className="text-sm text-slate-600">
-            Role-scoped queue with AI summaries, privacy protection, and shared material fulfillment.
+            Consented student handoff summaries, route reasons, contact promises, and escalation alerts.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
           <button onClick={handleRunEscalationSweep} className="btn-secondary py-2 text-xs">
-            <TimerReset className="h-3.5 w-3.5 text-rose-600" />
-            Check SLA Escalations
+            <TimerReset className="h-3.5 w-3.5 text-rose-600" aria-hidden="true" />
+            Check Promise Escalations
           </button>
           <select
+            aria-label="Filter handoff tickets by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="input-field w-auto py-2 text-xs"
@@ -262,16 +298,17 @@ export default function StaffDashboardPage() {
                       From: <strong>{selectedQuery.student_display}</strong> ({selectedQuery.student_meta})
                     </span>
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
-                      <Clock className="h-3 w-3" />
-                      SLA {selectedQuery.sla_hours}h · Open {selectedQuery.hours_open}h
+                      <Clock className="h-3 w-3" aria-hidden="true" />
+                      {selectedQuery.first_contact_promise_label ||
+                        `Promise: ${selectedQuery.sla_hours}h`} · Open {selectedQuery.hours_open}h
                     </span>
                     {!selectedQuery.is_escalated && selectedQuery.status !== 'resolved' && (
                       <button
                         type="button"
                         onClick={() => handleSimulateOverdue(selectedQuery.id)}
-                        className="text-[11px] font-bold text-rose-600 hover:underline"
+                        className="text-[11px] font-bold text-rose-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 rounded"
                       >
-                        Demo: Simulate SLA Timeout
+                        Demo: Simulate Promise Timeout
                       </button>
                     )}
                   </div>
@@ -282,35 +319,74 @@ export default function StaffDashboardPage() {
                   )}
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  {['assigned', 'in_progress', 'resolved'].map((st) => (
-                    <button
-                      key={st}
-                      onClick={() => handleStatusChange(selectedQuery.id, st)}
-                      className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold border transition ${
-                        selectedQuery.status === st
-                          ? 'border-teal-600 bg-teal-600 text-white'
-                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      {st.replace('_', ' ')}
-                    </button>
-                  ))}
+                <div className="flex flex-col items-end gap-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {['assigned', 'in_progress', 'resolved'].map((st) => (
+                      <button
+                        key={st}
+                        onClick={() => handleStatusChange(selectedQuery.id, st)}
+                        className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                          selectedQuery.status === st
+                            ? 'border-teal-600 bg-teal-600 text-white'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {st.replace('_', ' ')}
+                      </button>
+                    ))}
+                  </div>
+                  {eligibleAssignees.length > 0 && (
+                    <div className="flex items-center gap-1.5 text-[11px]">
+                      <label htmlFor="reassign-select" className="font-semibold text-slate-600">
+                        Handler:
+                      </label>
+                      <select
+                        id="reassign-select"
+                        aria-label="Reassign ticket to eligible staff"
+                        value={selectedQuery.assigned_to?.id || ''}
+                        onChange={(e) => handleReassign(e.target.value)}
+                        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                      >
+                        <option value="" disabled>
+                          Assign handler...
+                        </option>
+                        {eligibleAssignees.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.full_name} ({a.role_display})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* AI Concise Summary */}
-              <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-3.5 text-xs space-y-1">
-                <div className="flex items-center gap-1.5 font-bold text-teal-900">
-                  <Sparkles className="h-3.5 w-3.5 text-teal-600" />
-                  Triage Summary
+              {/* Tell-It-Once Handoff Summary Card */}
+              <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-3.5 text-xs space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-bold text-teal-900">
+                    <Sparkles className="h-3.5 w-3.5 text-teal-600" aria-hidden="true" />
+                    Student-Approved Handoff Summary
+                  </div>
+                  {selectedQuery.contact_preference && (
+                    <span className="rounded-full bg-white border border-teal-200 px-2.5 py-0.5 text-[11px] font-semibold text-teal-800">
+                      Preferred contact: {selectedQuery.contact_preference}
+                    </span>
+                  )}
                 </div>
-                <p className="text-slate-700">{selectedQuery.ai_summary}</p>
+                <p className="text-slate-700 whitespace-pre-line">
+                  {selectedQuery.approved_summary || selectedQuery.ai_summary}
+                </p>
+                {selectedQuery.route_reason && (
+                  <div className="rounded-lg bg-white/80 border border-teal-100 px-2.5 py-1.5 text-[11px] text-slate-700">
+                    <strong className="text-navy-900">Route Reason:</strong> {selectedQuery.route_reason}
+                  </div>
+                )}
               </div>
 
               <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-700 space-y-1">
-                <div className="font-bold text-navy-900">Full Student Message</div>
-                <p className="leading-relaxed">{selectedQuery.description}</p>
+                <div className="font-bold text-navy-900">Shared Request Details</div>
+                <p className="leading-relaxed whitespace-pre-line">{selectedQuery.description}</p>
               </div>
 
               {/* Thread & Response */}

@@ -11,9 +11,12 @@ import CommunityPage from './pages/CommunityPage';
 import DashboardPage from './pages/DashboardPage';
 import EventsPage from './pages/EventsPage';
 import ExperiencesPage from './pages/ExperiencesPage';
+import GetSupportPage from './pages/GetSupportPage';
 import LoginPage from './pages/LoginPage';
+import NeutralExitPage from './pages/NeutralExitPage';
 import ResourcesPage from './pages/ResourcesPage';
 import StaffDashboardPage from './pages/StaffDashboardPage';
+import TriageLabPage from './pages/TriageLabPage';
 import WellbeingPage from './pages/WellbeingPage';
 
 function AppRoutes() {
@@ -35,32 +38,51 @@ function AppRoutes() {
   }
 
   const isStudentOrMentor = user.role === 'student' || user.role === 'mentor';
-  const isStaffOps = ['staff', 'counsellor', 'admin'].includes(user.role);
+  const isStaffOps = ['staff', 'counsellor', 'medical', 'admin'].includes(user.role);
   const isAccountsOrAdmin =
     user.role === 'admin' || (user.role === 'staff' && user.department_code === 'ACCOUNTS');
   const canManageMaterials =
-    user.role !== 'counsellor' && user.department_code !== 'ACCOUNTS' && user.department_code !== 'HOSTEL';
-  const canManageEvents = user.role !== 'counsellor' && user.department_code !== 'ACCOUNTS';
+    !['counsellor', 'medical'].includes(user.role) &&
+    user.department_code !== 'ACCOUNTS' &&
+    user.department_code !== 'HOSTEL' &&
+    user.department_code !== 'ANTI_RAGGING';
+  const canManageEvents =
+    !['counsellor', 'medical'].includes(user.role) &&
+    user.department_code !== 'ACCOUNTS' &&
+    user.department_code !== 'ANTI_RAGGING';
   const canViewInsights = ['admin', 'counsellor'].includes(user.role);
 
   return (
-    <Layout>
-      <Routes>
-        <Route path="/" element={<DashboardPage />} />
-        <Route path="/assistant" element={isStudentOrMentor ? <AssistantPage /> : <Navigate to="/" replace />} />
-        <Route path="/ask-privately" element={isStudentOrMentor ? <AskPrivatelyPage /> : <Navigate to="/" replace />} />
-        <Route path="/resources" element={canManageMaterials ? <ResourcesPage /> : <Navigate to="/" replace />} />
-        <Route path="/accounts-desk" element={isAccountsOrAdmin ? <AccountsCircularsPage /> : <Navigate to="/" replace />} />
-        <Route path="/community" element={isStudentOrMentor ? <CommunityPage /> : <Navigate to="/" replace />} />
-        <Route path="/wellbeing" element={isStudentOrMentor || user.role === 'counsellor' ? <WellbeingPage /> : <Navigate to="/" replace />} />
-        <Route path="/campus-map" element={<CampusMapPage />} />
-        <Route path="/events" element={canManageEvents ? <EventsPage /> : <Navigate to="/" replace />} />
-        <Route path="/experiences" element={isStudentOrMentor ? <ExperiencesPage /> : <Navigate to="/" replace />} />
-        <Route path="/staff-dashboard" element={isStaffOps ? <StaffDashboardPage /> : <Navigate to="/" replace />} />
-        <Route path="/admin-analytics" element={canViewInsights ? <AdminAnalyticsPage /> : <Navigate to="/" replace />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </Layout>
+    <Routes>
+      <Route path="/neutral-exit" element={<NeutralExitPage />} />
+      <Route
+        path="*"
+        element={
+          <Layout>
+            <Routes>
+              <Route path="/" element={<DashboardPage />} />
+              <Route path="/get-support" element={isStudentOrMentor ? <GetSupportPage /> : <Navigate to="/" replace />} />
+              <Route path="/assistant" element={isStudentOrMentor ? <AssistantPage /> : <Navigate to="/" replace />} />
+              <Route path="/ask-privately" element={isStudentOrMentor ? <AskPrivatelyPage /> : <Navigate to="/" replace />} />
+              <Route path="/resources" element={canManageMaterials ? <ResourcesPage /> : <Navigate to="/" replace />} />
+              <Route path="/accounts-desk" element={isAccountsOrAdmin ? <AccountsCircularsPage /> : <Navigate to="/" replace />} />
+              <Route path="/community" element={isStudentOrMentor ? <CommunityPage /> : <Navigate to="/" replace />} />
+              <Route
+                path="/wellbeing"
+                element={isStudentOrMentor || ['counsellor', 'medical'].includes(user.role) ? <WellbeingPage /> : <Navigate to="/" replace />}
+              />
+              <Route path="/campus-map" element={<CampusMapPage />} />
+              <Route path="/events" element={canManageEvents ? <EventsPage /> : <Navigate to="/" replace />} />
+              <Route path="/experiences" element={isStudentOrMentor ? <ExperiencesPage /> : <Navigate to="/" replace />} />
+              <Route path="/staff-dashboard" element={isStaffOps ? <StaffDashboardPage /> : <Navigate to="/" replace />} />
+              <Route path="/admin-analytics" element={canViewInsights ? <AdminAnalyticsPage /> : <Navigate to="/" replace />} />
+              <Route path="/triage-lab" element={isStaffOps ? <TriageLabPage /> : <Navigate to="/" replace />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Layout>
+        }
+      />
+    </Routes>
   );
 }
 

@@ -1,3 +1,5 @@
+import json
+import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -13,9 +15,13 @@ from ..models import (
     QueryCategory,
     QueryResponse,
     Role,
+    SupportService,
     User,
 )
+from ..safety import screen_risk
 from ..schemas import (
+    ChangeRouteRequest,
+    CheckInRequest,
     QueryCreateRequest,
     QueryResponseCreateRequest,
     QueryStatusUpdateRequest,
@@ -25,10 +31,94 @@ from ..triage import build_concise_summary, detect_category_and_priority, search
 router = APIRouter(prefix="/api/queries", tags=["Queries & Smart Routing"])
 
 SLA_HOURS_BY_PRIORITY = {"Urgent": 4, "High": 24, "Normal": 48}
+SENSITIVE_CATEGORIES = {"mental_health", "medical", "safety_conduct", "fees", "scholarships"}
+
+
+def generate_ticket_alias() -> str:
+    return f"Anon-#{secrets.token_hex(3).upper()}"
+
+
+def compute_first_contact_promise(priority: str, is_clinical_or_urgent: bool, now: Optional[datetime] = None):
+    now = now or datetime.utcnow()
+    if priority == "Urgent" or is_clinical_or_urgent:
+        # Urgent and clinical items ignore business hours (4 hours flat)
+        target = now + timedelta(hours=4)
+        if target.date() == now.date():
+            label = f"Today by {target.strftime('%I:%M %p').lstrip('0')}"
+        else:
+            label = target.strftime("%a, %I:%M %p").replace(" 0", " ")
+        return target, label
+
+    # Standard: 1 working day (Mon-Sat 9 AM - 5 PM)
+    candidate = now + timedelta(days=1)
+    while candidate.weekday() == 6:  # Skip Sunday
+        candidate += timedelta(days=1)
+    if candidate.hour < 9:
+        candidate = candidate.replace(hour=10, minute=0, second=0, microsecond=0)
+    elif candidate.hour >= 17:
+        candidate = (candidate + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
+        if candidate.weekday() == 6:
+            candidate += timedelta(days=1)
+    label = candidate.strftime("%a, %I:%M %p").replace(" 0", " ")
+    return candidate, label
+
+
+def _student_status_label(q: Query) -> str:
+    has_official_reply = any(r.is_official for r in (q.responses or []))
+    if q.status == "resolved" or q.first_contact_at is not None and (
+        q.checkin_due_at and datetime.utcnow() >= q.checkin_due_at
+    ):
+        if q.checkin_status in ("yes", "partly", "no") and q.status == "resolved":
+            return "How did it go?"
+        if q.status == "resolved":
+            return "How did it go?"
+    if q.status == "in_progress" or has_official_reply or q.first_contact_at is not None:
+        return "Someone's been in touch"
+    if q.status == "assigned" or q.routed_department_id or q.primary_service_id:
+        return "Matched"
+    return "Received"
+
+
+def _neutral_notification_message(ticket_code: str, is_sensitive: bool, default_msg: str) -> str:
+    if is_sensitive:
+        return f"There is a private update on support request {ticket_code}. Sign in to CampusBridge to view it."
+    return default_msg
+
+
+def _notify_crisis_responders(db: Session, query_obj: Query):
+    """Notify every counsellor and on-duty crisis contact without leaking sensitive message text."""
+    counsellors = (
+        db.query(User)
+        .join(Role, User.role_id == Role.id)
+        .filter(Role.name == "counsellor", User.is_active == True)
+        .all()
+    )
+    notified_ids = set()
+    for c in counsellors:
+        notified_ids.add(c.id)
+        db.add(
+            Notification(
+                user_id=c.id,
+                title=f"Urgent Wellbeing Request: {query_obj.ticket_code}",
+                message=f"An urgent confidential support request ({query_obj.ticket_code}) needs immediate callback attention.",
+                notif_type="query",
+                link_path="/staff-dashboard",
+            )
+        )
+    if query_obj.assigned_to_id and query_obj.assigned_to_id not in notified_ids:
+        db.add(
+            Notification(
+                user_id=query_obj.assigned_to_id,
+                title=f"Urgent Wellbeing Request: {query_obj.ticket_code}",
+                message=f"An urgent confidential support request ({query_obj.ticket_code}) needs immediate callback attention.",
+                notif_type="query",
+                link_path="/staff-dashboard",
+            )
+        )
 
 
 def evaluate_auto_escalations(db: Session) -> list:
-    """Escalate unresponded tickets whose age exceeds their SLA threshold."""
+    """Escalate unresponded tickets whose age exceeds their SLA or missed their first-contact promise."""
     now = datetime.utcnow()
     open_queries = (
         db.query(Query)
@@ -50,14 +140,14 @@ def evaluate_auto_escalations(db: Session) -> list:
     escalated = []
 
     for q in open_queries:
-        # Only escalate if no official staff response has been posted yet
         has_official_reply = any(r.is_official for r in q.responses)
         if has_official_reply:
             continue
 
         sla_hrs = q.sla_hours or SLA_HOURS_BY_PRIORITY.get(q.priority, 48)
         elapsed_hrs = (now - q.created_at).total_seconds() / 3600.0
-        if elapsed_hrs < sla_hrs:
+        missed_promise = q.first_contact_promise_at is not None and now > q.first_contact_promise_at
+        if elapsed_hrs < sla_hrs and not missed_promise:
             continue
 
         prev_priority = q.priority
@@ -68,43 +158,45 @@ def evaluate_auto_escalations(db: Session) -> list:
 
         cat_slug = q.category.slug if q.category else ""
         is_clinical = cat_slug in ("mental_health", "medical")
+        is_sensitive = bool(q.category and q.category.is_sensitive) or cat_slug in SENSITIVE_CATEGORIES
         q.is_escalated = True
         q.escalated_at = now
         q.escalation_reason = (
             f"Auto-escalated after {int(elapsed_hrs)}h without response "
-            f"(exceeded {sla_hrs}h {prev_priority} SLA; upgraded to {q.priority})."
+            f"(missed promise / {sla_hrs}h {prev_priority} window; upgraded to {q.priority})."
         )
         if not is_clinical and admin_user:
             q.escalated_to_id = admin_user.id
 
-        # Notify student
         db.add(
             Notification(
                 user_id=q.student_id,
-                title=f"Priority Escalated: {q.ticket_code}",
-                message=f"Your query '{q.title}' exceeded the {sla_hrs}h response window and was auto-escalated to {q.priority} priority.",
+                title=f"Support Follow-Up Escalated: {q.ticket_code}",
+                message=_neutral_notification_message(
+                    q.ticket_code,
+                    is_sensitive,
+                    f"Your request {q.ticket_code} exceeded the response promise and was prioritized.",
+                ),
                 notif_type="query",
-                link_path="/ask-privately",
+                link_path="/get-support",
             )
         )
-        # Notify assigned staff
         if q.assigned_to_id:
             db.add(
                 Notification(
                     user_id=q.assigned_to_id,
-                    title=f"SLA Breach Alert: {q.ticket_code}",
-                    message=q.escalation_reason,
+                    title=f"Response Window Missed: {q.ticket_code}",
+                    message=f"Ticket {q.ticket_code} has been escalated for prompt follow-up.",
                     notif_type="query",
                     link_path="/staff-dashboard",
                 )
             )
-        # Notify Admin only for non-clinical tickets (preserve clinical privacy)
         if not is_clinical and admin_user and admin_user.id != q.assigned_to_id:
             db.add(
                 Notification(
                     user_id=admin_user.id,
-                    title=f"Auto-Escalated Ignored Ticket: {q.ticket_code}",
-                    message=f"{q.routed_department.name if q.routed_department else 'Department'}: {q.title} ({q.escalation_reason})",
+                    title=f"Auto-Escalated Ticket: {q.ticket_code}",
+                    message=f"{q.routed_department.name if q.routed_department else 'Department'}: {q.ticket_code} exceeded response window.",
                     notif_type="query",
                     link_path="/admin-analytics",
                 )
@@ -123,27 +215,52 @@ def _can_staff_view_query(user: User, q: Query) -> bool:
 
     if role == "counsellor":
         return cat_slug == "mental_health"
+    if role == "medical":
+        return cat_slug == "medical"
     if role == "staff":
         if cat_slug in ("mental_health", "medical"):
-            return False  # Strictly private to authorised wellbeing/medical professionals
+            return False
+        if cat_slug == "safety_conduct":
+            return bool(user.department and user.department.code == "ANTI_RAGGING")
         if user.department_id and q.routed_department_id:
-            # General staff see their department queries; Accounts sees fees/scholarships
             if user.department.code == "ACCOUNTS":
                 return cat_slug in ("fees", "scholarships")
             return q.routed_department_id == user.department_id or q.assigned_to_id == user.id
         return not is_sensitive
     if role == "admin":
-        # Admin oversees service health, but mental health/medical details remain restricted to counsellors
         return cat_slug not in ("mental_health", "medical")
     if role == "mentor":
-        return q.triage_level == 2 and not is_sensitive
+        # Mentors NEVER see safety_conduct, clinical, or sensitive tickets
+        return q.triage_level == 2 and not is_sensitive and cat_slug != "safety_conduct"
     return False
+
+
+def _is_eligible_assignee(target_user: User, q: Query) -> bool:
+    if not target_user or not target_user.is_active:
+        return False
+    role_name = target_user.role.name
+    if role_name not in ("staff", "counsellor", "medical"):
+        return False
+    cat_slug = q.category.slug if q.category else ""
+    dept_code = target_user.department.code if target_user.department else ""
+    if cat_slug == "mental_health":
+        return role_name == "counsellor"
+    if cat_slug == "medical":
+        return role_name == "medical" or dept_code == "MEDICAL"
+    if cat_slug == "safety_conduct":
+        return dept_code == "ANTI_RAGGING"
+    if cat_slug in ("fees", "scholarships"):
+        return dept_code == "ACCOUNTS"
+    if q.routed_department_id and target_user.department_id:
+        return target_user.department_id == q.routed_department_id
+    return True
 
 
 def _serialize_query(q: Query, viewer: User) -> dict:
     is_owner = q.student_id == viewer.id
     hide_identity = q.is_anonymous and not q.identity_revealed and not is_owner
-    student_display = q.student.anon_alias if hide_identity else q.student.full_name
+    per_ticket_alias = q.ticket_anon_alias or f"Anon-#{q.id:04X}"
+    student_display = per_ticket_alias if hide_identity else q.student.full_name
     student_meta = (
         "Verified Campus Member (Identity Protected)"
         if hide_identity
@@ -154,15 +271,27 @@ def _serialize_query(q: Query, viewer: User) -> dict:
         )
     )
 
+    # Tell-it-once consented handoff: if approved_summary exists, staff see only approved_summary;
+    # raw original description stays private to the student!
+    has_consented_summary = bool(q.approved_summary and q.approved_summary.strip())
+    visible_description = q.description if is_owner else (q.approved_summary if has_consented_summary else q.description)
+
     return {
         "id": q.id,
         "ticket_code": q.ticket_code,
         "title": q.title,
-        "description": q.description,
-        "ai_summary": q.ai_summary,
+        "description": visible_description,
+        "approved_summary": q.approved_summary or q.ai_summary,
+        "has_consented_handoff": has_consented_summary,
+        "contact_preference": q.contact_preference or "portal",
+        "route_reason": q.route_reason or "",
+        "ai_summary": q.approved_summary or q.ai_summary,
         "triage_level": q.triage_level,
         "priority": q.priority,
         "status": q.status,
+        "student_status": _student_status_label(q),
+        "risk_flag": bool(q.risk_flag),
+        "risk_level": q.risk_level or "none",
         "is_anonymous": q.is_anonymous,
         "identity_revealed": q.identity_revealed,
         "is_identity_hidden_for_viewer": hide_identity,
@@ -184,6 +313,23 @@ def _serialize_query(q: Query, viewer: User) -> dict:
         }
         if q.routed_department
         else None,
+        "primary_service": {
+            "id": q.primary_service.id,
+            "name": q.primary_service.name,
+            "contact_channel": q.primary_service.contact_channel,
+            "location": q.primary_service.location,
+            "current_wait_days": q.primary_service.current_wait_days,
+        }
+        if q.primary_service
+        else None,
+        "secondary_service": {
+            "id": q.secondary_service.id,
+            "name": q.secondary_service.name,
+            "contact_channel": q.secondary_service.contact_channel,
+            "location": q.secondary_service.location,
+        }
+        if q.secondary_service
+        else None,
         "assigned_to": {
             "id": q.assigned_to.id,
             "full_name": q.assigned_to.full_name,
@@ -195,6 +341,12 @@ def _serialize_query(q: Query, viewer: User) -> dict:
         "year_context": q.year_context,
         "subject_context": q.subject_context,
         "official_source_ref": q.official_source_ref,
+        "first_contact_promise_at": q.first_contact_promise_at.isoformat() if q.first_contact_promise_at else None,
+        "first_contact_promise_label": q.first_contact_promise_label or "",
+        "first_contact_at": q.first_contact_at.isoformat() if q.first_contact_at else None,
+        "checkin_due_at": q.checkin_due_at.isoformat() if q.checkin_due_at else None,
+        "checkin_status": q.checkin_status or "pending",
+        "checkin_note": q.checkin_note or "",
         "sla_hours": q.sla_hours,
         "is_escalated": bool(q.is_escalated),
         "escalated_at": q.escalated_at.isoformat() if q.escalated_at else None,
@@ -209,7 +361,7 @@ def _serialize_query(q: Query, viewer: User) -> dict:
                 "is_official": r.is_official,
                 "attachment_label": r.attachment_label,
                 "responder_name": (
-                    q.student.anon_alias
+                    per_ticket_alias
                     if (r.responder_id == q.student_id and hide_identity)
                     else r.responder.full_name
                 ),
@@ -250,6 +402,36 @@ def list_categories(db: Session = Depends(get_db)):
     ]
 
 
+@router.get("/eligible-assignees/{query_id}")
+def list_eligible_assignees(
+    query_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role.name not in ("staff", "counsellor", "medical", "admin"):
+        raise HTTPException(status_code=403, detail="Staff access required.")
+    q = db.query(Query).options(joinedload(Query.category)).filter(Query.id == query_id).first()
+    if not q:
+        raise HTTPException(status_code=404, detail="Query not found.")
+    candidates = (
+        db.query(User)
+        .options(joinedload(User.role), joinedload(User.department))
+        .filter(User.is_active == True)
+        .all()
+    )
+    return [
+        {
+            "id": u.id,
+            "full_name": u.full_name,
+            "designation": u.designation,
+            "role": u.role.name,
+            "department": u.department.name if u.department else None,
+        }
+        for u in candidates
+        if _is_eligible_assignee(u, q)
+    ]
+
+
 @router.post("")
 def create_query(
     payload: QueryCreateRequest,
@@ -257,27 +439,60 @@ def create_query(
     db: Session = Depends(get_db),
 ):
     combined_text = f"{payload.title}. {payload.description} {payload.subject_context or ''}"
-    detected_slug, detected_priority, triage_level = detect_category_and_priority(
-        combined_text, payload.category_slug
-    )
+    risk = screen_risk(combined_text)
+
+    # P0 Fix: safety screen runs FIRST and overrides any student-chosen category or priority
+    if risk["level"] == "imminent":
+        detected_slug = "mental_health"
+        priority = "Urgent"
+        triage_level = 4
+        risk_flag = True
+    else:
+        detected_slug, detected_priority, triage_level = detect_category_and_priority(
+            combined_text, payload.category_slug
+        )
+        # P0 Fix: ignore client-supplied priority for students
+        if current_user.role.name == "student":
+            priority = detected_priority
+        else:
+            priority = payload.priority if payload.priority in ("Normal", "High", "Urgent") else detected_priority
+        if detected_priority == "Urgent":
+            priority = "Urgent"
+        risk_flag = risk["level"] == "concern"
 
     category = db.query(QueryCategory).filter(QueryCategory.slug == detected_slug).first()
     if not category:
         category = db.query(QueryCategory).first()
 
-    priority = payload.priority if payload.priority in ("Normal", "High", "Urgent") else detected_priority
-    # Safety override: urgent mental/medical keywords stay Urgent
-    if detected_priority == "Urgent":
-        priority = "Urgent"
+    # Determine department from primary_service if provided (unless safety override triggered)
+    primary_svc = None
+    secondary_svc = None
+    if risk["level"] != "imminent" and payload.primary_service_id:
+        primary_svc = db.query(SupportService).filter(SupportService.id == payload.primary_service_id).first()
+    if risk["level"] != "imminent" and payload.secondary_service_id:
+        secondary_svc = db.query(SupportService).filter(SupportService.id == payload.secondary_service_id).first()
 
-    dept = category.default_department if category else db.query(Department).first()
+    if risk["level"] == "imminent":
+        primary_svc = db.query(SupportService).filter(SupportService.slug == "crisis_line_24x7").first()
+        dept = db.query(Department).filter(Department.code == "WELLBEING").first()
+    elif primary_svc and primary_svc.department_code:
+        dept = db.query(Department).filter(Department.code == primary_svc.department_code).first()
+        if not dept:
+            dept = category.default_department if category else db.query(Department).first()
+    else:
+        dept = category.default_department if category else db.query(Department).first()
 
-    # Auto-assign appropriate handler from routed department
     assignee = None
     if dept:
         assignee = (
             db.query(User)
-            .filter(User.department_id == dept.id, User.id != current_user.id)
+            .join(Role, User.role_id == Role.id)
+            .filter(
+                User.department_id == dept.id,
+                User.id != current_user.id,
+                User.is_active == True,
+                Role.name.in_(["staff", "counsellor", "medical", "admin"]),
+            )
             .first()
         )
 
@@ -285,7 +500,7 @@ def create_query(
     branch_ctx = payload.branch_context or (profile.branch if profile else "")
     year_ctx = payload.year_context or (profile.year if profile else None)
 
-    docs = search_knowledge_docs(db, combined_text, detected_slug)
+    docs = search_knowledge_docs(db, combined_text, detected_slug) if risk["level"] != "imminent" else []
     official_ref = f"{docs[0].source_code} — {docs[0].title}" if docs else ""
 
     summary = build_concise_summary(
@@ -296,8 +511,18 @@ def create_query(
         payload.subject_context or "",
     )
 
+    approved_summary = (payload.approved_summary or "").strip()
+    if risk["level"] == "imminent" and not approved_summary:
+        approved_summary = "Urgent wellbeing check-in requested. Student needs immediate callback from Counselling team."
+
+    is_clinical = detected_slug in ("mental_health", "medical", "safety_conduct") or risk["level"] == "imminent"
+    promise_dt, promise_label = compute_first_contact_promise(priority, is_clinical)
+    sla_hours = 4 if (priority == "Urgent" or risk["level"] == "imminent") else SLA_HOURS_BY_PRIORITY.get(priority, 24)
+
     count = db.query(Query).count() + 101
     ticket_code = f"CB-{2026}-{count}"
+    per_ticket_alias = generate_ticket_alias()
+    is_sensitive = bool(category and category.is_sensitive) or detected_slug in SENSITIVE_CATEGORIES
 
     new_query = Query(
         ticket_code=ticket_code,
@@ -308,35 +533,57 @@ def create_query(
         title=payload.title.strip(),
         description=payload.description.strip(),
         ai_summary=summary,
+        approved_summary=approved_summary,
+        contact_preference=payload.contact_preference or "portal",
+        shared_service_ids=json.dumps(payload.shared_service_ids or []),
+        route_reason=(payload.route_reason or "").strip(),
+        primary_service_id=primary_svc.id if primary_svc else None,
+        secondary_service_id=secondary_svc.id if secondary_svc else None,
+        first_contact_promise_at=promise_dt,
+        first_contact_promise_label=promise_label,
         triage_level=triage_level,
         priority=priority,
         status="assigned" if assignee else "received",
+        risk_flag=risk_flag,
+        risk_level=risk["level"],
         is_anonymous=payload.is_anonymous,
+        ticket_anon_alias=per_ticket_alias,
         branch_context=branch_ctx,
         year_context=year_ctx,
         subject_context=payload.subject_context or "",
         official_source_ref=official_ref,
-        sla_hours=SLA_HOURS_BY_PRIORITY.get(priority, 48),
+        sla_hours=sla_hours,
     )
     db.add(new_query)
     db.flush()
 
-    # Create notifications for student and assigned staff
+    # Notifications never contain sensitive preview text
     db.add(
         Notification(
             user_id=current_user.id,
-            title=f"Query {ticket_code} Routed",
-            message=f"Your query was categorized as {category.name} ({priority} priority) and routed to {dept.name if dept else 'Support Desk'}.",
+            title=f"Support Request {ticket_code} Received",
+            message=_neutral_notification_message(
+                ticket_code,
+                is_sensitive,
+                f"Your query was matched to {dept.name if dept else 'Support Desk'}. Expected first contact: {promise_label}.",
+            ),
             notif_type="query",
-            link_path="/ask-privately",
+            link_path="/get-support",
         )
     )
-    if assignee:
+
+    if risk["level"] == "imminent":
+        _notify_crisis_responders(db, new_query)
+    elif assignee:
         db.add(
             Notification(
                 user_id=assignee.id,
-                title=f"New {priority} Query: {ticket_code}",
-                message=summary,
+                title=f"New {priority} Support Handoff: {ticket_code}",
+                message=_neutral_notification_message(
+                    ticket_code,
+                    is_sensitive,
+                    approved_summary or summary,
+                ),
                 notif_type="query",
                 link_path="/staff-dashboard",
             )
@@ -350,6 +597,8 @@ def create_query(
             joinedload(Query.assigned_to),
             joinedload(Query.category),
             joinedload(Query.routed_department),
+            joinedload(Query.primary_service),
+            joinedload(Query.secondary_service),
             joinedload(Query.responses).joinedload(QueryResponse.responder).joinedload(User.role),
             joinedload(Query.feedback),
         )
@@ -372,6 +621,8 @@ def list_my_queries(
             joinedload(Query.assigned_to),
             joinedload(Query.category),
             joinedload(Query.routed_department),
+            joinedload(Query.primary_service),
+            joinedload(Query.secondary_service),
             joinedload(Query.responses).joinedload(QueryResponse.responder).joinedload(User.role),
             joinedload(Query.feedback),
         )
@@ -400,6 +651,8 @@ def list_staff_inbox(
             joinedload(Query.assigned_to),
             joinedload(Query.category),
             joinedload(Query.routed_department),
+            joinedload(Query.primary_service),
+            joinedload(Query.secondary_service),
             joinedload(Query.responses).joinedload(QueryResponse.responder).joinedload(User.role),
             joinedload(Query.feedback),
         )
@@ -416,6 +669,7 @@ def list_staff_inbox(
     priority_rank = {"Urgent": 0, "High": 1, "Normal": 2}
     visible.sort(
         key=lambda q: (
+            not q.risk_flag,
             not q.is_escalated,
             priority_rank.get(q.priority, 3),
             -q.created_at.timestamp(),
@@ -429,7 +683,7 @@ def trigger_escalation_sweep(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if current_user.role.name not in ("admin", "staff", "counsellor"):
+    if current_user.role.name not in ("admin", "staff", "counsellor", "medical"):
         raise HTTPException(status_code=403, detail="Staff or Admin role required.")
     escalated_codes = evaluate_auto_escalations(db)
     return {"ok": True, "escalated_count": len(escalated_codes), "escalated_tickets": escalated_codes}
@@ -441,14 +695,15 @@ def simulate_ticket_overdue(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Demo helper: ages an open ticket past its SLA and runs auto-escalation immediately."""
-    if current_user.role.name not in ("admin", "staff", "counsellor"):
+    """Demo helper: ages an open ticket past its SLA/promise and runs auto-escalation immediately."""
+    if current_user.role.name not in ("admin", "staff", "counsellor", "medical"):
         raise HTTPException(status_code=403, detail="Staff or Admin role required.")
     q = db.query(Query).filter(Query.id == query_id).first()
     if not q:
         raise HTTPException(status_code=404, detail="Query not found.")
     sla_hrs = q.sla_hours or SLA_HOURS_BY_PRIORITY.get(q.priority, 48)
     q.created_at = datetime.utcnow() - timedelta(hours=sla_hrs + 3)
+    q.first_contact_promise_at = datetime.utcnow() - timedelta(hours=2)
     if q.status == "resolved":
         q.status = "assigned"
     q.is_escalated = False
@@ -482,22 +737,39 @@ def update_query_status(
     if payload.status not in ("received", "assigned", "in_progress", "resolved"):
         raise HTTPException(status_code=400, detail="Invalid status.")
 
+    if payload.assigned_to_id is not None:
+        target = (
+            db.query(User)
+            .options(joinedload(User.role), joinedload(User.department))
+            .filter(User.id == payload.assigned_to_id)
+            .first()
+        )
+        if not target or not _is_eligible_assignee(target, q):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid assignee: must be active staff, counsellor, or medical staff in an eligible department.",
+            )
+        q.assigned_to_id = target.id
+    elif not q.assigned_to_id:
+        q.assigned_to_id = current_user.id
+
     q.status = payload.status
     if payload.priority in ("Normal", "High", "Urgent"):
         q.priority = payload.priority
-    if payload.assigned_to_id:
-        q.assigned_to_id = payload.assigned_to_id
-    elif not q.assigned_to_id:
-        q.assigned_to_id = current_user.id
     q.updated_at = datetime.utcnow()
 
+    is_sensitive = bool(q.category and q.category.is_sensitive) or (q.category and q.category.slug in SENSITIVE_CATEGORIES)
     db.add(
         Notification(
             user_id=q.student_id,
-            title=f"{q.ticket_code} Updated to {payload.status.replace('_', ' ').title()}",
-            message=f"Your query '{q.title}' is now {payload.status.replace('_', ' ')}.",
+            title=f"{q.ticket_code} Status Update",
+            message=_neutral_notification_message(
+                q.ticket_code,
+                is_sensitive,
+                f"Your request '{q.title}' is now {payload.status.replace('_', ' ')}.",
+            ),
             notif_type="query",
-            link_path="/ask-privately",
+            link_path="/get-support",
         )
     )
     db.commit()
@@ -529,6 +801,41 @@ def add_query_response(
     if not is_owner and not _can_staff_view_query(current_user, q):
         raise HTTPException(status_code=403, detail="Not authorised to reply to this query.")
 
+    now = datetime.utcnow()
+    # P0 Fix: screen EVERY student reply for crisis risk!
+    triggered_crisis = False
+    if is_owner:
+        reply_risk = screen_risk(payload.message)
+        if reply_risk["level"] == "imminent":
+            triggered_crisis = True
+            mh_cat = db.query(QueryCategory).filter(QueryCategory.slug == "mental_health").first()
+            wellbeing_dept = db.query(Department).filter(Department.code == "WELLBEING").first()
+            counsellor = (
+                db.query(User)
+                .join(Role, User.role_id == Role.id)
+                .filter(Role.name == "counsellor", User.is_active == True)
+                .first()
+            )
+            if mh_cat:
+                q.category_id = mh_cat.id
+            if wellbeing_dept:
+                q.routed_department_id = wellbeing_dept.id
+            if counsellor:
+                q.assigned_to_id = counsellor.id
+            q.priority = "Urgent"
+            q.triage_level = 4
+            q.risk_flag = True
+            q.risk_level = "imminent"
+            q.sla_hours = 4
+            promise_dt, promise_label = compute_first_contact_promise("Urgent", True, now)
+            q.first_contact_promise_at = promise_dt
+            q.first_contact_promise_label = promise_label
+        elif reply_risk["level"] == "concern" and q.risk_level == "none":
+            q.risk_flag = True
+            q.risk_level = "concern"
+            if q.priority == "Normal":
+                q.priority = "High"
+
     resp = QueryResponse(
         query_id=q.id,
         responder_id=current_user.id,
@@ -537,24 +844,37 @@ def add_query_response(
         attachment_label=payload.attachment_label or "",
     )
     db.add(resp)
-    q.updated_at = datetime.utcnow()
+    q.updated_at = now
 
-    if not is_owner and q.status in ("received", "assigned"):
-        q.status = "in_progress"
-        if not q.assigned_to_id:
-            q.assigned_to_id = current_user.id
+    if not is_owner:
+        if q.first_contact_at is None:
+            q.first_contact_at = now
+            q.checkin_due_at = now + timedelta(days=3)
+        if q.status in ("received", "assigned"):
+            q.status = "in_progress"
+            if not q.assigned_to_id:
+                q.assigned_to_id = current_user.id
 
-    target_user_id = q.student_id if not is_owner else (q.assigned_to_id or q.student_id)
-    if target_user_id != current_user.id:
-        db.add(
-            Notification(
-                user_id=target_user_id,
-                title=f"New Reply on {q.ticket_code}",
-                message=payload.message.strip()[:140],
-                notif_type="query",
-                link_path="/ask-privately" if target_user_id == q.student_id else "/staff-dashboard",
+    is_sensitive = bool(q.category and q.category.is_sensitive) or (q.category and q.category.slug in SENSITIVE_CATEGORIES) or triggered_crisis
+
+    if triggered_crisis:
+        _notify_crisis_responders(db, q)
+    else:
+        target_user_id = q.student_id if not is_owner else (q.assigned_to_id or q.student_id)
+        if target_user_id != current_user.id:
+            db.add(
+                Notification(
+                    user_id=target_user_id,
+                    title=f"New Update on {q.ticket_code}",
+                    message=_neutral_notification_message(
+                        q.ticket_code,
+                        is_sensitive,
+                        payload.message.strip()[:140],
+                    ),
+                    notif_type="query",
+                    link_path="/get-support" if target_user_id == q.student_id else "/staff-dashboard",
+                )
             )
-        )
 
     db.commit()
     updated = (
@@ -564,13 +884,24 @@ def add_query_response(
             joinedload(Query.assigned_to),
             joinedload(Query.category),
             joinedload(Query.routed_department),
+            joinedload(Query.primary_service),
+            joinedload(Query.secondary_service),
             joinedload(Query.responses).joinedload(QueryResponse.responder).joinedload(User.role),
             joinedload(Query.feedback),
         )
         .filter(Query.id == query_id)
         .first()
     )
-    return _serialize_query(updated, current_user)
+    data = _serialize_query(updated, current_user)
+    if triggered_crisis:
+        data["safety_alert"] = {
+            "level": "imminent",
+            "crisis_contacts": [
+                {"name": "Tele-MANAS (24/7 National Helpline)", "phone": "14416 / 1-800-891-4416", "is_demo": False},
+                {"name": "Campus 24/7 Crisis & Counselling Line (Demo)", "phone": "Ext. 5555 · +91-80-4000-5555", "is_demo": True},
+            ],
+        }
+    return data
 
 
 @router.post("/{query_id}/reveal-identity")
@@ -588,11 +919,116 @@ def reveal_identity(
         db.add(
             Notification(
                 user_id=q.assigned_to_id,
-                title=f"Identity Revealed on {q.ticket_code}",
-                message=f"{current_user.full_name} chose to share their identity for follow-up on {q.ticket_code}.",
+                title=f"Identity Shared on {q.ticket_code}",
+                message=f"The student on {q.ticket_code} chose to share their name for follow-up.",
                 notif_type="query",
                 link_path="/staff-dashboard",
             )
         )
     db.commit()
     return {"ok": True, "identity_revealed": True}
+
+
+@router.patch("/{query_id}/route")
+def change_query_route(
+    query_id: int,
+    payload: ChangeRouteRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = db.query(Query).options(joinedload(Query.category)).filter(Query.id == query_id).first()
+    if not q or q.student_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only the student owner can change the route.")
+    if q.risk_level == "imminent":
+        raise HTTPException(status_code=400, detail="Urgent safety requests stay routed to Crisis & Counselling support.")
+
+    svc = db.query(SupportService).filter(SupportService.id == payload.service_id).first()
+    if not svc:
+        raise HTTPException(status_code=404, detail="Support service not found.")
+
+    q.primary_service_id = svc.id
+    if payload.reason:
+        q.route_reason = payload.reason.strip()
+    else:
+        q.route_reason = f"Student selected route: {svc.name}."
+
+    if svc.department_code:
+        dept = db.query(Department).filter(Department.code == svc.department_code).first()
+        if dept:
+            q.routed_department_id = dept.id
+            assignee = (
+                db.query(User)
+                .join(Role, User.role_id == Role.id)
+                .filter(
+                    User.department_id == dept.id,
+                    User.is_active == True,
+                    Role.name.in_(["staff", "counsellor", "medical", "admin"]),
+                )
+                .first()
+            )
+            if assignee:
+                q.assigned_to_id = assignee.id
+                q.status = "assigned"
+    q.updated_at = datetime.utcnow()
+    db.commit()
+    return {"ok": True, "primary_service_id": svc.id, "service_name": svc.name}
+
+
+@router.post("/{query_id}/checkin")
+def submit_checkin(
+    query_id: int,
+    payload: CheckInRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = db.query(Query).options(joinedload(Query.category)).filter(Query.id == query_id).first()
+    if not q or q.student_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only the student owner can submit a check-in.")
+    if payload.outcome not in ("yes", "partly", "no"):
+        raise HTTPException(status_code=400, detail="Outcome must be 'yes', 'partly', or 'no'.")
+
+    q.checkin_status = payload.outcome
+    q.checkin_note = (payload.note or "").strip()
+    q.updated_at = datetime.utcnow()
+
+    if payload.outcome == "no":
+        # Reopen routing so student gets another match
+        q.status = "assigned"
+        q.priority = "High" if q.priority == "Normal" else q.priority
+        promise_dt, promise_label = compute_first_contact_promise(q.priority, q.risk_flag)
+        q.first_contact_promise_at = promise_dt
+        q.first_contact_promise_label = promise_label
+        if q.assigned_to_id:
+            db.add(
+                Notification(
+                    user_id=q.assigned_to_id,
+                    title=f"Follow-up Needed: {q.ticket_code}",
+                    message=f"Check-in indicated support is still needed on {q.ticket_code}.",
+                    notif_type="query",
+                    link_path="/staff-dashboard",
+                )
+            )
+    else:
+        q.status = "resolved"
+
+    db.commit()
+    return {"ok": True, "checkin_status": q.checkin_status, "status": q.status}
+
+
+@router.post("/{query_id}/fast-forward-checkin")
+def fast_forward_checkin_demo(
+    query_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Demo helper: fast-forwards 3-day check-in window so it is immediately ready."""
+    q = db.query(Query).filter(Query.id == query_id).first()
+    if not q or (q.student_id != current_user.id and current_user.role.name not in ("admin", "staff", "counsellor")):
+        raise HTTPException(status_code=403, detail="Not authorised.")
+    now = datetime.utcnow()
+    q.first_contact_at = q.first_contact_at or (now - timedelta(days=3, hours=1))
+    q.checkin_due_at = now - timedelta(minutes=5)
+    if q.status in ("received", "assigned"):
+        q.status = "in_progress"
+    db.commit()
+    return {"ok": True, "checkin_due_at": q.checkin_due_at.isoformat()}

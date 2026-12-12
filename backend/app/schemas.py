@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import List, Optional
 from pydantic import BaseModel, Field
 
 
@@ -30,6 +30,31 @@ class QueryCreateRequest(BaseModel):
     branch_context: Optional[str] = ""
     year_context: Optional[int] = None
     subject_context: Optional[str] = ""
+    approved_summary: Optional[str] = ""
+    contact_preference: Optional[str] = "portal"
+    shared_service_ids: Optional[List[int]] = None
+    primary_service_id: Optional[int] = None
+    secondary_service_id: Optional[int] = None
+    route_reason: Optional[str] = ""
+    tier: Optional[str] = ""
+
+
+class TriageV2Request(BaseModel):
+    message: str = Field(min_length=2)
+    language: Optional[str] = "auto"  # auto, en, hi, te, hinglish, tenglish
+    follow_up_answers: Optional[List[str]] = None
+    branch: Optional[str] = "CSE"
+    year: Optional[int] = 1
+
+
+class CheckInRequest(BaseModel):
+    outcome: str  # yes, partly, no
+    note: Optional[str] = ""
+
+
+class ChangeRouteRequest(BaseModel):
+    service_id: int
+    reason: Optional[str] = ""
 
 
 class QueryStatusUpdateRequest(BaseModel):

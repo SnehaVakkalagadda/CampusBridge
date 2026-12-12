@@ -16,10 +16,13 @@ router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
 DEMO_ROLE_EMAILS = {
     "student": "ananya.cse@campusbridge.edu",
+    "priya": "priya.cse@campusbridge.edu",
     "mentor": "vikram.mentor@campusbridge.edu",
     "staff": "prof.sharma@campusbridge.edu",
     "accounts": "accounts.officer@campusbridge.edu",
     "counsellor": "dr.meera@campusbridge.edu",
+    "medical": "dr.kiran@campusbridge.edu",
+    "icc": "icc.officer@campusbridge.edu",
     "admin": "dean.admin@campusbridge.edu",
 }
 

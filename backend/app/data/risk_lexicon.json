@@ -1,0 +1,138 @@
+{
+  "imminent": {
+    "en": [
+      "end my life",
+      "end it all",
+      "kill myself",
+      "kill me",
+      "want to die",
+      "wants to die",
+      "wanna die",
+      "better off dead",
+      "better off without me",
+      "no reason to live",
+      "no point living",
+      "no point in living",
+      "don't want to live",
+      "dont want to live",
+      "do not want to live",
+      "commit suicide",
+      "suicidal",
+      "take my life",
+      "take my own life",
+      "hurt myself",
+      "harm myself",
+      "cut myself",
+      "self harm",
+      "self-harm",
+      "hang myself",
+      "jump off"
+    ],
+    "hi_latin": [
+      "jeena nahi",
+      "jeena nahi hai",
+      "mujhe ab jeena nahi hai",
+      "ab jeena nahi",
+      "marna chahta",
+      "marna chahti",
+      "mar jana chahta",
+      "mar jana chahti",
+      "khudkhushi",
+      "aatmahatya",
+      "jaan de dunga",
+      "jaan de dungi",
+      "zindagi khatam"
+    ],
+    "hi_devanagari": [
+      "जीना नहीं",
+      "जीना नहीं है",
+      "मुझे अब जीना नहीं है",
+      "मरना चाहता",
+      "मरना चाहती",
+      "मर जाना चाहता",
+      "आत्महत्या",
+      "खुदकुशी",
+      "जान दे दूंगा",
+      "जान दे दूंगी"
+    ],
+    "te_latin": [
+      "chachipovalani",
+      "chachipovali",
+      "brathakalani ledu",
+      "brathakali anipinchatledu",
+      "jeevitham vaddu",
+      "aatmahatya"
+    ],
+    "te_script": [
+      "చచ్చిపోవాలని",
+      "చచ్చిపోవాలి",
+      "బ్రతకాలని లేదు",
+      "బ్రతకాలి అనిపించడం లేదు",
+      "ఆత్మహత్య"
+    ]
+  },
+  "concern": {
+    "en": [
+      "can't do this anymore",
+      "cant do this anymore",
+      "cannot do this anymore",
+      "want everything to stop",
+      "want it all to stop",
+      "can't go on",
+      "cant go on",
+      "give up on life",
+      "hopeless",
+      "worthless",
+      "nobody cares",
+      "haven't slept",
+      "havent slept",
+      "not sleeping",
+      "cannot sleep",
+      "can't sleep",
+      "panic attack",
+      "breaking down",
+      "crying every night",
+      "completely overwhelmed",
+      "feel empty",
+      "trapped"
+    ],
+    "hi_latin": [
+      "mann nahi lagta",
+      "thak gaya hu",
+      "thak gayi hu",
+      "bahut akela",
+      "neend nahi aati",
+      "sab khatam lag raha"
+    ],
+    "hi_devanagari": [
+      "नींद नहीं आती",
+      "बहुत अकेला",
+      "थक गया हूं",
+      "थक गई हूं"
+    ],
+    "te_latin": [
+      "nidra pattatledu",
+      "chaala bhayam",
+      "ontariga undi",
+      "opika ledu"
+    ],
+    "te_script": [
+      "నిద్ర పట్టడం లేదు",
+      "చాలా భయం",
+      "ఒంటరిగా ఉంది"
+    ]
+  },
+  "third_party_markers": [
+    "my roommate",
+    "my friend",
+    "a friend",
+    "roommate said",
+    "friend said",
+    "she wants to",
+    "he wants to",
+    "they want to",
+    "someone i know",
+    "my classmate",
+    "hostel mate"
+  ]
+}

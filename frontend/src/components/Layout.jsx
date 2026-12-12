@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Activity,
   BarChart3,
   Bell,
   BookOpen,
   Bot,
   CalendarDays,
   CheckCheck,
+  ChevronDown,
+  ChevronRight,
   FileText,
   HeartHandshake,
   Home,
@@ -24,13 +27,17 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import QuickExitButton from './QuickExitButton';
 
 const PERSONAS = [
+  { key: 'priya', label: 'Priya Nair · 2nd Yr CSE (Track 01 Demo)' },
   { key: 'student', label: 'Ananya · Student (1st Yr CSE)' },
   { key: 'mentor', label: 'Vikram · Senior Mentor' },
   { key: 'staff', label: 'Prof. Sharma · Subject Coordinator' },
   { key: 'accounts', label: 'Suresh Menon · Accounts Officer' },
+  { key: 'icc', label: 'Prof. Nandini · Anti-Ragging / ICC' },
   { key: 'counsellor', label: 'Dr. Meera · Counsellor' },
+  { key: 'medical', label: 'Dr. Kiran · Medical Officer' },
   { key: 'admin', label: 'Dr. Kapoor · Dean Admin' },
 ];
 
@@ -39,6 +46,7 @@ export default function Layout({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
 
@@ -49,24 +57,26 @@ export default function Layout({ children }) {
   if (role === 'student' || role === 'mentor') {
     navSections = [
       {
-        title: 'Triage & Support',
+        title: 'Support & Care',
         items: [
+          { to: '/get-support', label: 'Get Support', icon: HeartHandshake, badge: 'Guided' },
           { to: '/', label: 'Home Dashboard', icon: Home },
-          { to: '/assistant', label: 'AI Triage Assistant', icon: Bot, badge: 'Track 1' },
-          { to: '/ask-privately', label: 'Ask Privately & Track', icon: ShieldCheck },
-          { to: '/resources', label: 'Academic Resources', icon: BookOpen },
+          { to: '/ask-privately', label: 'My Requests & Track', icon: ShieldCheck },
+          { to: '/assistant', label: 'Quick Chat Triage', icon: Bot },
+          { to: '/wellbeing', label: 'Wellbeing & Care', icon: Sparkles },
         ],
       },
       {
-        title: 'Community & Campus',
+        title: 'More',
+        collapsible: true,
         items: [
+          { to: '/resources', label: 'Academic Resources', icon: BookOpen },
           {
             to: '/community',
             label: role === 'mentor' ? 'Ask Seniors (Mentor)' : 'Ask Seniors & Mentors',
             icon: Users,
             badge: role === 'mentor' ? 'Tagged' : undefined,
           },
-          { to: '/wellbeing', label: 'Wellbeing & Medical', icon: HeartHandshake },
           { to: '/campus-map', label: 'Campus Map & Cabins', icon: MapPin },
           { to: '/events', label: 'Recent Happenings', icon: CalendarDays },
           { to: '/experiences', label: 'Student Voices', icon: MessageSquareHeart },
@@ -76,6 +86,7 @@ export default function Layout({ children }) {
   } else if (role === 'staff') {
     const isAccounts = user?.department_code === 'ACCOUNTS';
     const isHostel = user?.department_code === 'HOSTEL';
+    const isIcc = user?.department_code === 'ANTI_RAGGING';
 
     if (isAccounts) {
       navSections = [
@@ -83,8 +94,24 @@ export default function Layout({ children }) {
           title: 'Accounts & Fees',
           items: [
             { to: '/', label: 'Accounts Dashboard', icon: Home },
-            { to: '/staff-dashboard', label: 'Fee & Scholarship Inbox', icon: Inbox },
+            { to: '/staff-dashboard', label: 'Handoff Inbox', icon: Inbox },
             { to: '/accounts-desk', label: 'Circulars & Alerts', icon: FileText },
+            { to: '/triage-lab', label: 'Triage Test Bench', icon: Activity },
+          ],
+        },
+        {
+          title: 'Campus Reference',
+          items: [{ to: '/campus-map', label: 'Campus Map & Cabins', icon: MapPin }],
+        },
+      ];
+    } else if (isIcc) {
+      navSections = [
+        {
+          title: 'Safety & Conduct',
+          items: [
+            { to: '/', label: 'ICC Dashboard', icon: Home },
+            { to: '/staff-dashboard', label: 'Confidential Handoff Inbox', icon: Inbox },
+            { to: '/triage-lab', label: 'Triage Test Bench', icon: Activity },
           ],
         },
         {
@@ -98,9 +125,10 @@ export default function Layout({ children }) {
           title: 'Department Operations',
           items: [
             { to: '/', label: 'Faculty Dashboard', icon: Home },
-            { to: '/staff-dashboard', label: 'Smart Routing Inbox', icon: Inbox },
+            { to: '/staff-dashboard', label: 'Handoff Inbox', icon: Inbox },
             ...(!isHostel ? [{ to: '/resources', label: 'Manage Materials', icon: BookOpen }] : []),
             { to: '/events', label: 'Manage Happenings', icon: CalendarDays },
+            { to: '/triage-lab', label: 'Triage Test Bench', icon: Activity },
           ],
         },
         {
@@ -109,20 +137,23 @@ export default function Layout({ children }) {
         },
       ];
     }
-  } else if (role === 'counsellor') {
+  } else if (role === 'counsellor' || role === 'medical') {
     navSections = [
       {
-        title: 'Confidential Care',
+        title: role === 'medical' ? 'Medical Care' : 'Confidential Care',
         items: [
-          { to: '/', label: 'Counsellor Dashboard', icon: Home },
-          { to: '/staff-dashboard', label: 'Confidential Care Inbox', icon: Inbox },
+          { to: '/', label: role === 'medical' ? 'Medical Dashboard' : 'Counsellor Dashboard', icon: Home },
+          { to: '/staff-dashboard', label: 'Confidential Handoff Inbox', icon: Inbox },
           { to: '/wellbeing', label: 'Slots & Case Tracker', icon: HeartHandshake },
+          { to: '/triage-lab', label: 'Triage Test Bench', icon: Activity },
         ],
       },
       {
         title: 'Insights & Campus',
         items: [
-          { to: '/admin-analytics', label: 'Mental Health Insights', icon: BarChart3 },
+          ...(role === 'counsellor'
+            ? [{ to: '/admin-analytics', label: 'Mental Health Insights', icon: BarChart3 }]
+            : []),
           { to: '/campus-map', label: 'Campus Map & Cabins', icon: MapPin },
         ],
       },
@@ -134,7 +165,8 @@ export default function Layout({ children }) {
         title: 'Administration',
         items: [
           { to: '/admin-analytics', label: 'Insights & Moderation', icon: BarChart3 },
-          { to: '/staff-dashboard', label: 'Smart Routing Inbox', icon: Inbox },
+          { to: '/staff-dashboard', label: 'Handoff Inbox', icon: Inbox },
+          { to: '/triage-lab', label: 'Triage Test Bench', icon: Activity, badge: 'Demo' },
           { to: '/resources', label: 'Manage Materials', icon: BookOpen },
           { to: '/accounts-desk', label: 'Fee Circulars & Alerts', icon: FileText },
           { to: '/events', label: 'Manage Happenings', icon: CalendarDays },
@@ -156,7 +188,7 @@ export default function Layout({ children }) {
     setSwitching(true);
     try {
       const switched = await switchDemoRole(key);
-      if (['staff', 'counsellor'].includes(switched.role)) {
+      if (['staff', 'counsellor', 'medical'].includes(switched.role)) {
         navigate('/staff-dashboard');
       } else if (switched.role === 'admin') {
         navigate('/admin-analytics');
@@ -199,49 +231,74 @@ export default function Layout({ children }) {
           </div>
         </Link>
         <button
+          type="button"
           onClick={() => setSidebarOpen(false)}
-          className="rounded-lg p-1 text-slate-300 hover:bg-white/10 lg:hidden"
+          aria-label="Close navigation menu"
+          className="rounded-lg p-1 text-slate-300 hover:bg-white/10 lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
         >
-          <X className="h-5 w-5" />
+          <X className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
 
       <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
-        {navSections.map((section) => (
-          <div key={section.title}>
-            <div className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              {section.title}
+        {navSections.map((section) => {
+          const isCollapsible = Boolean(section.collapsible);
+          const hasActiveChild = section.items.some((i) => i.to === location.pathname);
+          const isOpen = !isCollapsible || moreMenuOpen || hasActiveChild;
+          return (
+            <div key={section.title}>
+              {isCollapsible ? (
+                <button
+                  type="button"
+                  onClick={() => setMoreMenuOpen((prev) => !prev)}
+                  aria-expanded={isOpen}
+                  className="flex w-full items-center justify-between px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-lg"
+                >
+                  <span>{section.title}</span>
+                  {isOpen ? (
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </button>
+              ) : (
+                <div className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  {section.title}
+                </div>
+              )}
+              {isOpen && (
+                <div className="space-y-1">
+                  {section.items.map((item) => {
+                    const Icon = item.icon;
+                    const active = location.pathname === item.to;
+                    return (
+                      <Link
+                        key={item.to}
+                        to={item.to}
+                        onClick={() => setSidebarOpen(false)}
+                        className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
+                          active
+                            ? 'bg-teal-600 text-white shadow-sm'
+                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{item.label}</span>
+                        </span>
+                        {item.badge && (
+                          <span className="rounded-full bg-teal-400/20 px-2 py-0.5 text-[10px] font-semibold text-teal-200">
+                            {item.badge}
+                          </span>
+                        )}
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-            <div className="space-y-1">
-              {section.items.map((item) => {
-                const Icon = item.icon;
-                const active = location.pathname === item.to;
-                return (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    onClick={() => setSidebarOpen(false)}
-                    className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                      active
-                        ? 'bg-teal-600 text-white shadow-sm'
-                        : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span>{item.label}</span>
-                    </span>
-                    {item.badge && (
-                      <span className="rounded-full bg-teal-400/20 px-2 py-0.5 text-[10px] font-semibold text-teal-200">
-                        {item.badge}
-                      </span>
-                    )}
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="border-t border-white/10 p-4 space-y-3">
@@ -294,10 +351,12 @@ export default function Layout({ children }) {
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
             <div className="flex items-center gap-3">
               <button
+                type="button"
                 onClick={() => setSidebarOpen(true)}
-                className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 lg:hidden"
+                aria-label="Open navigation menu"
+                className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               >
-                <Menu className="h-5 w-5" />
+                <Menu className="h-5 w-5" aria-hidden="true" />
               </button>
               <div className="hidden sm:flex items-center gap-2 rounded-full bg-teal-50 border border-teal-200/70 px-3 py-1 text-xs font-medium text-teal-800">
                 <ShieldAlert className="h-3.5 w-3.5 text-teal-600" />
@@ -306,15 +365,16 @@ export default function Layout({ children }) {
             </div>
 
             <div className="flex items-center gap-2.5">
+              {(role === 'student' || role === 'mentor') && <QuickExitButton />}
               {/* Demo Persona Switcher */}
               <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-                <UserCheck className="h-3.5 w-3.5 text-teal-600 shrink-0" />
+                <UserCheck className="h-3.5 w-3.5 text-teal-600 shrink-0" aria-hidden="true" />
                 <select
                   aria-label="Quick Demo Role Switcher"
                   disabled={switching}
                   value=""
                   onChange={handlePersonaChange}
-                  className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer"
+                  className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 cursor-pointer"
                 >
                   <option value="">Switch Demo Role ({user?.role_display})</option>
                   {PERSONAS.map((p) => (

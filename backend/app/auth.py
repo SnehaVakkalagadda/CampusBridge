@@ -1,7 +1,9 @@
 import hashlib
 import hmac
+import logging
 import os
 import secrets
+import warnings
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -13,7 +15,16 @@ from sqlalchemy.orm import Session, joinedload
 from .database import get_db
 from .models import User
 
-SECRET_KEY = os.environ.get("CAMPUSBRIDGE_SECRET", "campusbridge-hackathon-demo-secret-key-2026")
+logger = logging.getLogger("campusbridge.auth")
+_DEFAULT_DEMO_SECRET = "campusbridge-hackathon-demo-secret-key-2026"
+SECRET_KEY = os.environ.get("CAMPUSBRIDGE_SECRET") or _DEFAULT_DEMO_SECRET
+if SECRET_KEY == _DEFAULT_DEMO_SECRET:
+    msg = (
+        "SECURITY WARNING: CAMPUSBRIDGE_SECRET environment variable is not set. "
+        "Using built-in demo fallback secret — DO NOT use this in production!"
+    )
+    warnings.warn(msg, RuntimeWarning, stacklevel=2)
+    logger.warning(msg)
 ALGORITHM = "HS256"
 TOKEN_EXPIRE_HOURS = 48
 

@@ -68,13 +68,28 @@ export const api = {
     request('/api/queries/run-escalation-check', { method: 'POST' }),
   simulateTicketOverdue: (id) =>
     request(`/api/queries/${id}/simulate-overdue`, { method: 'POST' }),
+  getEligibleAssignees: (id) =>
+    request(`/api/queries/eligible-assignees/${id}`),
+  changeQueryRoute: (id, payload) =>
+    request(`/api/queries/${id}/route`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  submitCheckIn: (id, payload) =>
+    request(`/api/queries/${id}/checkin`, { method: 'POST', body: JSON.stringify(payload) }),
+  fastForwardCheckIn: (id) =>
+    request(`/api/queries/${id}/fast-forward-checkin`, { method: 'POST' }),
 
-  // AI Assistant
+  // AI Assistant & Track 01 Triage v2
   assistantChat: (message, branch, year) =>
     request('/api/assistant/chat', {
       method: 'POST',
       body: JSON.stringify({ message, branch, year }),
     }),
+  triageV2: (payload) =>
+    request('/api/assistant/triage-v2', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getSupportMap: () => request('/api/support-map'),
+  runTriageLab: () => request('/api/triage-lab/run'),
   knowledgeDocs: () => request('/api/assistant/knowledge'),
 
   // Academic Resources & Material Requests

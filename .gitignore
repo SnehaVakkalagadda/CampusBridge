@@ -1,0 +1,19 @@
+# Python & Backend
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite
+*.sqlite3
+.pytest_cache/
+
+# Frontend & Node
+frontend/dist/
+frontend/node_modules/
+node_modules/
+
+# Environment & OS
+.env
+.env.*
+.DS_Store

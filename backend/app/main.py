@@ -14,6 +14,7 @@ from .routers import (
     notifications,
     queries,
     resources,
+    support_map,
     wellbeing,
 )
 from .seed import seed_database
@@ -47,6 +48,7 @@ app.include_router(assistant.router)
 app.include_router(resources.router)
 app.include_router(community.router)
 app.include_router(wellbeing.router)
+app.include_router(support_map.router)
 app.include_router(campus.router)
 app.include_router(events.router)
 app.include_router(feedback.router)

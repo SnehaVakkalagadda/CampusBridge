@@ -113,6 +113,21 @@ class Query(Base):
     year_context = Column(Integer, nullable=True)
     subject_context = Column(String(120), default="")
     official_source_ref = Column(String(200), default="")
+    risk_flag = Column(Boolean, default=False)
+    risk_level = Column(String(20), default="none")  # none, concern, imminent
+    ticket_anon_alias = Column(String(60), default="")
+    approved_summary = Column(Text, default="")
+    contact_preference = Column(String(60), default="portal")
+    shared_service_ids = Column(String(120), default="")
+    route_reason = Column(Text, default="")
+    primary_service_id = Column(Integer, ForeignKey("support_services.id"), nullable=True)
+    secondary_service_id = Column(Integer, ForeignKey("support_services.id"), nullable=True)
+    first_contact_promise_at = Column(DateTime, nullable=True)
+    first_contact_promise_label = Column(String(100), default="")
+    first_contact_at = Column(DateTime, nullable=True)
+    checkin_due_at = Column(DateTime, nullable=True)
+    checkin_status = Column(String(30), default="pending")  # pending, yes, partly, no
+    checkin_note = Column(Text, default="")
     sla_hours = Column(Integer, default=48)
     is_escalated = Column(Boolean, default=False)
     escalated_at = Column(DateTime, nullable=True)
@@ -124,6 +139,8 @@ class Query(Base):
     student = relationship("User", foreign_keys=[student_id])
     assigned_to = relationship("User", foreign_keys=[assigned_to_id])
     escalated_to = relationship("User", foreign_keys=[escalated_to_id])
+    primary_service = relationship("SupportService", foreign_keys=[primary_service_id])
+    secondary_service = relationship("SupportService", foreign_keys=[secondary_service_id])
     category = relationship("QueryCategory")
     routed_department = relationship("Department", back_populates="queries")
     responses = relationship("QueryResponse", back_populates="query", order_by="QueryResponse.created_at")
@@ -431,3 +448,23 @@ class OfficeChecklist(Base):
     tips = Column(Text, default="")
     updated_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class SupportService(Base):
+    __tablename__ = "support_services"
+
+    id = Column(Integer, primary_key=True, index=True)
+    slug = Column(String(60), unique=True, nullable=False)
+    name = Column(String(120), nullable=False)
+    who_it_is_for = Column(Text, nullable=False)
+    how_to_access = Column(Text, nullable=False)
+    hours = Column(String(120), nullable=False)
+    typical_wait_days = Column(Integer, default=1)
+    current_wait_days = Column(Integer, default=1)
+    referral_needed = Column(Boolean, default=False)
+    contact_channel = Column(String(160), nullable=False)
+    location = Column(String(160), nullable=False)
+    is_crisis = Column(Boolean, default=False)
+    languages = Column(String(120), default="English, Hindi, Telugu")
+    department_code = Column(String(30), nullable=True)
+    interim_options = Column(Text, default="")  # JSON list of verified while-you-wait options

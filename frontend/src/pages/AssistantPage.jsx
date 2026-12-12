@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowRight,
   BookOpen,
   Bot,
@@ -8,12 +9,14 @@ import {
   FileCheck2,
   Mic,
   MicOff,
+  PhoneCall,
   Send,
   ShieldCheck,
   Sparkles,
   User,
 } from 'lucide-react';
 import { api } from '../api/client';
+import QuickExitButton from '../components/QuickExitButton';
 import { PriorityBadge, TriageLevelBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 
@@ -127,15 +130,24 @@ export default function AssistantPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-navy-900">
-            AI Conversational Triage Front Door
+            Quick Support Chat
           </h1>
           <p className="text-sm text-slate-600">
-            Understands everyday questions, cites approved college circulars, and routes unresolved issues accurately.
+            Understands English, Hindi, and Telugu phrases, checks safety first, and cites approved campus sources.
           </p>
         </div>
-        <div className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
-          <Sparkles className="h-4 w-4 text-amber-600 shrink-0" />
-          <span>Demo Mode · Grounded Local Triage Engine (No External AI Key Configured)</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/get-support"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          >
+            Talk to a person instead
+          </Link>
+          <div className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800">
+            <Sparkles className="h-4 w-4 text-amber-600 shrink-0" aria-hidden="true" />
+            <span>Rules engine (offline demo mode)</span>
+          </div>
+          <QuickExitButton />
         </div>
       </div>
 
@@ -165,8 +177,30 @@ export default function AssistantPage() {
                     {msg.text}
                   </div>
 
+                  {/* Safety / Crisis Panel if imminent */}
+                  {msg.triage?.safety?.level === 'imminent' && (
+                    <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-4 space-y-3">
+                      <div className="flex items-center gap-2 text-rose-900 font-bold text-sm">
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-rose-700" aria-hidden="true" />
+                        <span>Immediate confidential support is available right now</span>
+                      </div>
+                      <div className="grid sm:grid-cols-2 gap-2 text-xs">
+                        {(msg.triage.crisis_contacts || []).map((c, cIdx) => (
+                          <div key={cIdx} className="rounded-xl border border-rose-200 bg-white p-3">
+                            <div className="font-bold text-navy-900 flex items-center gap-1.5">
+                              <PhoneCall className="h-3.5 w-3.5 text-rose-700" aria-hidden="true" />
+                              {c.name}
+                            </div>
+                            <div className="mt-1 font-semibold text-rose-800">{c.contact}</div>
+                            <div className="text-[11px] text-slate-600">{c.hours}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Structured Triage Routing Result Card */}
-                  {msg.triage && !msg.triage.needs_clarification && (
+                  {msg.triage && !msg.triage.needs_clarification && msg.triage?.safety?.level !== 'imminent' && (
                     <div className="rounded-2xl border border-teal-200 bg-white p-4 shadow-soft space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <TriageLevelBadge level={msg.triage.triage_level} />
@@ -325,23 +359,28 @@ export default function AssistantPage() {
               type="button"
               onClick={handleVoice}
               title="Voice Question"
-              className={`rounded-xl border p-2.5 transition ${
+              aria-label={listening ? 'Stop voice dictation' : 'Start voice dictation'}
+              className={`rounded-xl border p-2.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                 listening
                   ? 'border-rose-300 bg-rose-50 text-rose-600 animate-pulse'
                   : 'border-slate-200 text-slate-600 hover:bg-slate-50'
               }`}
             >
-              {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              {listening ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
             </button>
+            <label htmlFor="assistant-chat-input" className="sr-only">
+              Type your question
+            </label>
             <input
+              id="assistant-chat-input"
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask anything naturally (English, Hindi, or Telugu phrases)..."
               className="input-field flex-1"
             />
-            <button type="submit" disabled={sending || !input.trim()} className="btn-primary">
-              <Send className="h-4 w-4" />
+            <button type="submit" disabled={sending || !input.trim()} className="btn-primary" aria-label="Send message">
+              <Send className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Send</span>
             </button>
           </form>

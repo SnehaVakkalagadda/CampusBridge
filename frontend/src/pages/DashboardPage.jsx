@@ -36,9 +36,11 @@ export default function DashboardPage() {
   const role = user?.role || 'student';
   const isAccounts = role === 'staff' && user?.department_code === 'ACCOUNTS';
   const isHostel = role === 'staff' && user?.department_code === 'HOSTEL';
-  const isAcademicStaff = (role === 'staff' && !isAccounts && !isHostel) || role === 'admin';
+  const isAcademicStaff =
+    (role === 'staff' && !isAccounts && !isHostel && user?.department_code !== 'ANTI_RAGGING') ||
+    role === 'admin';
   const isStudentOrMentor = role === 'student' || role === 'mentor';
-  const isStaffOps = ['staff', 'counsellor', 'admin'].includes(role);
+  const isStaffOps = ['staff', 'counsellor', 'medical', 'admin'].includes(role);
 
   useEffect(() => {
     let active = true;
@@ -74,7 +76,7 @@ export default function DashboardPage() {
   const handleQuickAsk = (e) => {
     e.preventDefault();
     if (!quickPrompt.trim()) return;
-    navigate('/assistant', { state: { initialPrompt: quickPrompt.trim() } });
+    navigate('/get-support', { state: { initialText: quickPrompt.trim() } });
   };
 
   const filteredDocs = infoSearch.trim()
@@ -339,22 +341,32 @@ export default function DashboardPage() {
 
           <form onSubmit={handleQuickAsk} className="flex flex-col sm:flex-row gap-2.5 pt-1">
             <div className="relative flex-1">
-              <Bot className="absolute left-3.5 top-3.5 h-5 w-5 text-teal-600" />
+              <label htmlFor="dashboard-quick-prompt" className="sr-only">
+                Tell us what is going on
+              </label>
+              <Bot className="absolute left-3.5 top-3.5 h-5 w-5 text-teal-600" aria-hidden="true" />
               <input
+                id="dashboard-quick-prompt"
                 type="text"
                 value={quickPrompt}
                 onChange={(e) => setQuickPrompt(e.target.value)}
-                placeholder='Try: "My fee reimbursement is not credited" or "Discrete Math notes missing"'
-                className="w-full rounded-xl bg-white pl-11 pr-4 py-3 text-sm text-navy-900 placeholder:text-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
+                placeholder='Try: "My scholarship is delayed, hostel fees are due, and I have not slept well"'
+                className="w-full rounded-xl bg-white pl-11 pr-4 py-3 text-sm text-navy-900 placeholder:text-slate-500 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
               />
             </div>
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-500 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-teal-400"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-500 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
-              Ask AI Triage
-              <ArrowRight className="h-4 w-4" />
+              Get Support Now
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
+            <Link
+              to="/get-support"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              Talk to a person
+            </Link>
           </form>
         </div>
       </section>
@@ -398,34 +410,34 @@ export default function DashboardPage() {
         </section>
       )}
 
-      {/* Track 1 4-Level Multi-Route Strip */}
+      {/* Track 1 Stepped-Care Multi-Route Strip (Plain Language) */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {[
           {
-            lvl: 'Level 1 · Self-Service',
+            lvl: 'Step 1 · Self-Help',
             title: 'Approved College Info',
-            desc: 'Exam rules, fee circulars, syllabi & notes with official citations.',
+            desc: 'Exam rules, fee circulars, syllabi & notes with official sources.',
             to: '/assistant',
             color: 'border-teal-200 bg-teal-50/70',
           },
           {
-            lvl: 'Level 2 · Peer Support',
+            lvl: 'Step 2 · Peer Support',
             title: 'Ask Seniors & Mentors',
             desc: 'Fresher doubts, exam prep tips & promoted FAQs anonymously.',
             to: '/community',
             color: 'border-indigo-200 bg-indigo-50/60',
           },
           {
-            lvl: 'Level 3 · Official Support',
-            title: 'Smart Dept Routing',
-            desc: 'Academics, Accounts, Hostel & Admin with status tracking.',
-            to: '/ask-privately',
+            lvl: 'Step 3 · Guided Office Help',
+            title: 'Matched Department Care',
+            desc: 'Tell it once — connected privately to Accounts, Academics, or Hostel.',
+            to: '/get-support',
             color: 'border-sky-200 bg-sky-50/60',
           },
           {
-            lvl: 'Level 4 · Urgent & Care',
+            lvl: 'Step 4 · Same-Day & Crisis Care',
             title: 'Counselling & Medical',
-            desc: 'Confidential slots, duty doctors & ambulance support.',
+            desc: 'Confidential slots, duty doctors, crisis helplines & same-day care.',
             to: '/wellbeing',
             color: 'border-rose-200 bg-rose-50/60',
           },

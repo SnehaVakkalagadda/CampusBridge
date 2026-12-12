@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -14,9 +14,16 @@ import {
   Star,
 } from 'lucide-react';
 import { api } from '../api/client';
+import QuickExitButton from '../components/QuickExitButton';
 import { PriorityBadge, StatusBadge, TriageLevelBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 
+const STATUS_LABELS = [
+  { key: 'received', label: 'Received' },
+  { key: 'assigned', label: 'Matched' },
+  { key: 'in_progress', label: "Someone's been in touch" },
+  { key: 'resolved', label: 'How did it go?' },
+];
 const STATUS_STEPS = ['received', 'assigned', 'in_progress', 'resolved'];
 
 export default function AskPrivatelyPage() {
@@ -34,7 +41,6 @@ export default function AskPrivatelyPage() {
   const [title, setTitle] = useState(prefill?.title || '');
   const [description, setDescription] = useState(prefill?.description || '');
   const [categorySlug, setCategorySlug] = useState(prefill?.category_slug || 'auto');
-  const [priority, setPriority] = useState(prefill?.priority || 'auto');
   const [isAnonymous, setIsAnonymous] = useState(prefill?.is_anonymous ?? true);
   const [subjectContext, setSubjectContext] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -150,11 +156,22 @@ export default function AskPrivatelyPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold text-navy-900">Ask Privately &amp; Track Queries</h1>
-        <p className="text-sm text-slate-600">
-          Submit questions comfortably with optional identity protection and watch every step toward resolution.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold text-navy-900">Ask Privately &amp; Track Support</h1>
+          <p className="text-sm text-slate-600">
+            Submit requests comfortably with optional privacy protection and watch every step toward resolution.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/get-support"
+            className="rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          >
+            Guided Support &amp; Talk to a person
+          </Link>
+          <QuickExitButton />
+        </div>
       </div>
 
       {lastCreated && (
@@ -210,7 +227,10 @@ export default function AskPrivatelyPage() {
                 <button
                   type="button"
                   onClick={() => setIsAnonymous((v) => !v)}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
+                  role="switch"
+                  aria-checked={isAnonymous}
+                  aria-label="Hide my identity when submitting this request"
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                     isAnonymous ? 'bg-teal-600' : 'bg-slate-300'
                   }`}
                 >
@@ -229,10 +249,11 @@ export default function AskPrivatelyPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="ask-title" className="block text-xs font-semibold text-slate-700 mb-1">
                 Short Subject / Question Title
               </label>
               <input
+                id="ask-title"
                 type="text"
                 required
                 minLength={4}
@@ -243,47 +264,34 @@ export default function AskPrivatelyPage() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Category (or Auto-Detect)
-                </label>
-                <select
-                  value={categorySlug}
-                  onChange={(e) => setCategorySlug(e.target.value)}
-                  className="input-field"
-                >
-                  <option value="auto">Smart Auto-Detect (Recommended)</option>
-                  {categories.map((c) => (
-                    <option key={c.slug} value={c.slug}>
-                      {c.name} {c.is_sensitive ? '🔒' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Urgency
-                </label>
-                <select
-                  value={priority}
-                  onChange={(e) => setPriority(e.target.value)}
-                  className="input-field"
-                >
-                  <option value="auto">Auto-Triage Priority</option>
-                  <option value="Normal">Normal</option>
-                  <option value="High">High</option>
-                  <option value="Urgent">Urgent</option>
-                </select>
-              </div>
+            <div>
+              <label htmlFor="ask-category" className="block text-xs font-semibold text-slate-700 mb-1">
+                Support Area (Optional — safety rules still check first)
+              </label>
+              <select
+                id="ask-category"
+                value={categorySlug}
+                onChange={(e) => setCategorySlug(e.target.value)}
+                className="input-field"
+              >
+                <option value="auto">Smart Auto-Detect (Recommended)</option>
+                {categories.map((c) => (
+                  <option key={c.slug} value={c.slug}>
+                    {c.name} {c.is_sensitive ? '🔒' : ''}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-[11px] text-slate-500">
+                Urgency is set automatically by safety and timing rules so urgent needs are never delayed.
+              </p>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="ask-context" className="block text-xs font-semibold text-slate-700 mb-1">
                 Subject / Context (Optional)
               </label>
               <input
+                id="ask-context"
                 type="text"
                 value={subjectContext}
                 onChange={(e) => setSubjectContext(e.target.value)}
@@ -408,8 +416,10 @@ export default function AskPrivatelyPage() {
                       {selectedQuery.assigned_to && ` · Handler: ${selectedQuery.assigned_to.full_name}`}
                     </span>
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700">
-                      <Clock className="h-3 w-3" />
-                      SLA: {selectedQuery.sla_hours}h ({selectedQuery.hours_open}h open)
+                      <Clock className="h-3 w-3" aria-hidden="true" />
+                      {selectedQuery.first_contact_promise_label
+                        ? selectedQuery.first_contact_promise_label
+                        : `Response promise: ${selectedQuery.sla_hours}h (${selectedQuery.hours_open}h open)`}
                     </span>
                   </div>
                   {selectedQuery.is_escalated && selectedQuery.escalation_reason && (
@@ -437,22 +447,22 @@ export default function AskPrivatelyPage() {
 
               {/* Status Timeline */}
               <div className="grid grid-cols-4 gap-2 rounded-2xl bg-slate-50 p-3 border border-slate-200/70">
-                {STATUS_STEPS.map((step, i) => {
+                {STATUS_LABELS.map((stepObj, i) => {
                   const activeIdx = STATUS_STEPS.indexOf(selectedQuery.status);
                   const reached = i <= activeIdx;
                   return (
-                    <div key={step} className="text-center">
+                    <div key={stepObj.key} className="text-center">
                       <div
                         className={`mx-auto h-2.5 w-full rounded-full ${
                           reached ? 'bg-teal-600' : 'bg-slate-200'
                         }`}
                       />
                       <div
-                        className={`mt-1.5 text-[11px] font-bold capitalize ${
-                          reached ? 'text-navy-900' : 'text-slate-400'
+                        className={`mt-1.5 text-[11px] font-bold ${
+                          reached ? 'text-navy-900' : 'text-slate-500'
                         }`}
                       >
-                        {step.replace('_', ' ')}
+                        {stepObj.label}
                       </div>
                     </div>
                   );
@@ -569,18 +579,24 @@ export default function AskPrivatelyPage() {
                           key={n}
                           type="button"
                           onClick={() => setFbRating(n)}
-                          className="p-0.5"
+                          aria-label={`Rate ${n} out of 5 stars`}
+                          className="p-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                         >
                           <Star
                             className={`h-4 w-4 ${
                               n <= fbRating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'
                             }`}
+                            aria-hidden="true"
                           />
                         </button>
                       ))}
                     </div>
 
+                    <label htmlFor="ask-feedback-comment" className="sr-only">
+                      Optional feedback comment
+                    </label>
                     <input
+                      id="ask-feedback-comment"
                       type="text"
                       value={fbComment}
                       onChange={(e) => setFbComment(e.target.value)}

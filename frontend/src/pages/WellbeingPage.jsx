@@ -32,9 +32,10 @@ export default function WellbeingPage() {
   const { user, showToast, refreshNotifications } = useAuth();
   const [searchParams] = useSearchParams();
   const isCounsellor = user?.role === 'counsellor';
+  const isMedical = user?.role === 'medical';
 
   const [tab, setTab] = useState(
-    !isCounsellor && searchParams.get('tab') === 'medical' ? 'medical' : 'counselling'
+    isMedical || (!isCounsellor && searchParams.get('tab') === 'medical') ? 'medical' : 'counselling'
   );
   const [counsellorTab, setCounsellorTab] = useState('slots'); // slots | caseload
   const [info, setInfo] = useState(null);
