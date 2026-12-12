@@ -216,3 +216,25 @@ class FeedbackCreateRequest(BaseModel):
 
 class ExperienceModerationRequest(BaseModel):
     is_approved: bool
+
+
+class HelperConsultRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    noticed: List[str] = Field(default_factory=list)
+    note_masked: Optional[str] = ""
+    urgent: bool = False
+
+
+class NavigatorRequestCreate(BaseModel):
+    contact_method: str = "chat"  # chat | callback | walkin
+    timing: str = "asap"  # asap or slot id string
+    slot_id: Optional[int] = None
+    callback_phone: Optional[str] = ""
+    note: Optional[str] = Field(default="", max_length=500)
+    is_anonymous: bool = True
+
+
+class NavigatorRouteToServiceRequest(BaseModel):
+    service_id: int
+    reason: Optional[str] = ""

@@ -90,7 +90,6 @@ export default function AskPrivatelyPage() {
         title,
         description,
         category_slug: categorySlug === 'auto' ? null : categorySlug,
-        priority: priority === 'auto' ? null : priority,
         is_anonymous: isAnonymous,
         subject_context: subjectContext,
       });

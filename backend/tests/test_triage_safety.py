@@ -327,12 +327,171 @@ def test_support_map_and_tell_it_once_checkin(client: TestClient):
     assert "RAW PRIVATE DETAILS" not in seen["description"]
     assert "provisional late-fee hold" in seen["description"]
 
-    # Check-in "No" reopens routing
+    # Check-in "No" reopens routing AND fast-forward posts a 3-day message
     client.post(f"/api/queries/{q['id']}/responses", json={"message": "Applied hold."}, headers=_auth_headers(accounts))
-    client.post(f"/api/queries/{q['id']}/fast-forward-checkin", headers=_auth_headers(priya))
+    ff = client.post(f"/api/queries/{q['id']}/fast-forward-checkin", headers=_auth_headers(priya))
+    assert ff.status_code == 200
+    mine_after_ff = client.get("/api/queries/mine", headers=_auth_headers(priya)).json()
+    ff_ticket = next(x for x in mine_after_ff if x["id"] == q["id"])
+    assert any("3-Day Automated Check-In" in r["message"] for r in ff_ticket["responses"])
+
     chk = client.post(
         f"/api/queries/{q['id']}/checkin",
         json={"outcome": "no", "note": "Still seeing fine on portal"},
         headers=_auth_headers(priya),
     ).json()
     assert chk["status"] == "assigned"
+
+
+# --- TASK 1: Helper Flow ("I'm worried about someone else") tests ---
+def test_helper_flow_imminent_note_masking_and_ragging(client: TestClient):
+    stu = _demo_token(client, "student")
+    counsellor = _demo_token(client, "counsellor")
+    mentor = _demo_token(client, "mentor")
+    icc = _demo_token(client, "icc")
+
+    # 1. Guidance endpoint returns English, Hindi, Telugu static text + bring-friend slots
+    g_hi = client.get("/api/helper/guidance?lang=hi", headers=_auth_headers(stu))
+    assert g_hi.status_code == 200
+    assert len(g_hi.json()["bring_friend_slots"]) >= 2
+
+    # 2. "she said she'll end it tonight" in note -> urgent panel, Urgent request, counsellors notified
+    res_urg = client.post(
+        "/api/helper/consult",
+        json={
+            "noticed": ["withdrawn"],
+            "note_masked": "she said she'll end it tonight and I don't know what to do",
+            "urgent": False,
+        },
+        headers=_auth_headers(stu),
+    )
+    assert res_urg.status_code == 200
+    data_urg = res_urg.json()
+    assert data_urg["urgent_panel"] is True
+    assert data_urg["query"]["priority"] == "Urgent"
+    assert data_urg["query"]["category"]["slug"] == "mental_health"
+    assert data_urg["query"]["request_kind"] == "third_party_consult"
+
+    coun_notifs = client.get("/api/notifications", headers=_auth_headers(counsellor)).json()
+    assert len(coun_notifs) > 0
+
+    # 3. Ragging chip -> Anti-Ragging/ICC route and NEVER visible to mentors
+    res_rag = client.post(
+        "/api/helper/consult",
+        json={"noticed": ["ragging"], "note_masked": "Seniors threatened someone in block.", "urgent": False},
+        headers=_auth_headers(stu),
+    )
+    assert res_rag.status_code == 200
+    rag_data = res_rag.json()
+    assert rag_data["anti_ragging_helpline"] == "1800-180-5522"
+    assert rag_data["query"]["category"]["slug"] == "safety_conduct"
+
+    mentor_inbox = client.get("/api/queries/inbox", headers=_auth_headers(mentor)).json()
+    assert all(q["id"] != rag_data["query"]["id"] for q in mentor_inbox)
+    icc_inbox = client.get("/api/queries/inbox", headers=_auth_headers(icc)).json()
+    assert any(q["id"] == rag_data["query"]["id"] for q in icc_inbox)
+
+    # 4. Masking names & phones: "my friend Rahul 9876543210"
+    res_mask = client.post(
+        "/api/helper/consult",
+        json={"noticed": ["money_stress"], "note_masked": "my friend Rahul 9876543210 needs fee guidance", "urgent": False},
+        headers=_auth_headers(stu),
+    )
+    assert res_mask.status_code == 200
+    stored_desc = res_mask.json()["query"]["description"]
+    assert "Rahul" not in stored_desc
+    assert "9876543210" not in stored_desc
+    assert "[REDACTED_NAME]" in stored_desc
+    assert "[REDACTED_PHONE]" in stored_desc
+
+    # 5. Reject any payload trying to pass a friend identifier field
+    bad_friend = client.post(
+        "/api/helper/consult",
+        json={"noticed": ["health"], "friend_name": "Rahul", "urgent": False},
+        headers=_auth_headers(stu),
+    )
+    assert bad_friend.status_code == 422
+
+    # 6. Helper reminder notification
+    rem = client.post("/api/helper/remind", headers=_auth_headers(stu))
+    assert rem.status_code == 200
+    assert "Checking in" in rem.json()["notification"]["message"]
+
+
+# --- TASK 2: Student Support Navigator tests ---
+def test_support_navigator_workflow_visibility_safety_and_anonymity(client: TestClient):
+    stu = _demo_token(client, "student")
+    mentor = _demo_token(client, "mentor")
+    staff_cse = _demo_token(client, "staff")
+    counsellor = _demo_token(client, "counsellor")
+
+    nav_login = client.post(
+        "/api/auth/login",
+        json={"email": "navigator@campusbridge.edu", "password": "password123"},
+    )
+    assert nav_login.status_code == 200
+    nav_token = nav_login.json()["access_token"]
+
+    # Info endpoint lists service, availability & 4 slots
+    info_res = client.get("/api/navigator/info", headers=_auth_headers(stu))
+    assert info_res.status_code == 200
+    assert len(info_res.json()["slots"]) >= 4
+
+    # 1. Normal anonymous request -> visible to navigator with alias, NOT mentors or CSE staff
+    req_norm = client.post(
+        "/api/navigator/requests",
+        json={
+            "contact_method": "chat",
+            "timing": "asap",
+            "note": "Not sure whether to go to Exam Cell or Accounts first.",
+            "is_anonymous": True,
+        },
+        headers=_auth_headers(stu),
+    )
+    assert req_norm.status_code == 200
+    nav_q = req_norm.json()["query"]
+    assert req_norm.json()["safety_override"] is False
+    assert nav_q["request_kind"] == "navigator"
+
+    nav_inbox = client.get("/api/queries/inbox", headers=_auth_headers(nav_token)).json()
+    seen_by_nav = next(x for x in nav_inbox if x["id"] == nav_q["id"])
+    assert seen_by_nav["is_identity_hidden_for_viewer"] is True
+    assert "Ananya" not in seen_by_nav["student_display"]
+    assert seen_by_nav["student_display"].startswith("Anon-#")
+
+    mentor_inbox = client.get("/api/queries/inbox", headers=_auth_headers(mentor)).json()
+    assert all(x["id"] != nav_q["id"] for x in mentor_inbox)
+    cse_inbox = client.get("/api/queries/inbox", headers=_auth_headers(staff_cse)).json()
+    assert all(x["id"] != nav_q["id"] for x in cse_inbox)
+
+    # 2. Navigator routes request downstream preserving approved summary
+    smap = client.get("/api/support-map").json()
+    accounts_svc = next(s for s in smap if s["slug"] == "accounts_fees")
+    route_res = client.post(
+        f"/api/navigator/requests/{nav_q['id']}/route-to-service",
+        json={"service_id": accounts_svc["id"], "reason": "Confirmed fee challan issue"},
+        headers=_auth_headers(nav_token),
+    )
+    assert route_res.status_code == 200
+    assert route_res.json()["navigator_query_status"] == "resolved"
+
+    # 3. Ideation note on Navigator -> Urgent override, counsellors notified
+    req_crisis = client.post(
+        "/api/navigator/requests",
+        json={
+            "contact_method": "callback",
+            "timing": "asap",
+            "callback_phone": "+91-98450-12002",
+            "note": "I want to end my life",
+            "is_anonymous": True,
+        },
+        headers=_auth_headers(stu),
+    )
+    assert req_crisis.status_code == 200
+    crisis_data = req_crisis.json()
+    assert crisis_data["safety_override"] is True
+    assert crisis_data["query"]["priority"] == "Urgent"
+    assert crisis_data["query"]["category"]["slug"] == "mental_health"
+
+    coun_inbox = client.get("/api/queries/inbox", headers=_auth_headers(counsellor)).json()
+    assert any(x["id"] == crisis_data["query"]["id"] for x in coun_inbox)

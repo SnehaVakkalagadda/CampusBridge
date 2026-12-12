@@ -31,6 +31,8 @@ def _serialize_appointment(appt: Appointment, viewer: User) -> dict:
         "mode": appt.mode,
         "slot_date": appt.slot_date,
         "slot_time": appt.slot_time,
+        "can_bring_friend": bool(appt.can_bring_friend),
+        "slot_kind": appt.slot_kind or "counselling",
         "location_or_link": appt.location_or_link if show_private or appt.status == "available" else "Protected",
         "status": appt.status,
         "is_mine": is_owner,
@@ -130,7 +132,7 @@ def list_slots(
     query = db.query(Appointment).options(
         joinedload(Appointment.staff),
         joinedload(Appointment.student),
-    )
+    ).filter(Appointment.slot_kind != "navigator")
     if service_type and service_type != "all":
         query = query.filter(Appointment.service_type == service_type)
 

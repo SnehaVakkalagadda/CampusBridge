@@ -84,3 +84,49 @@ def screen_risk(text: str) -> Dict:
         "reasons": reasons,
         "is_third_party": is_third_party,
     }
+
+
+def mask_identifiers(text: str) -> str:
+    """
+    Best-effort identifier masking for helper notes: masks phone numbers,
+    campus roll numbers, room references, and phrases like 'my friend Rahul'.
+    """
+    if not text:
+        return ""
+    masked = text
+    # Mask Indian / international phone numbers (e.g. 9876543210, +91-9876543210)
+    masked = re.sub(
+        r"(?:\+?\d{1,3}[-\s]?)?\b\d{10}\b|\b\d{3,5}[-\s]\d{5,8}\b",
+        "[REDACTED_PHONE]",
+        masked,
+    )
+    # Mask typical campus roll numbers (e.g. 26CSE1042, 23-ECE-104, 24BTECH001)
+    masked = re.sub(
+        r"\b\d{2}[-\s]?[A-Za-z]{2,6}[-\s]?\d{2,5}\b",
+        "[REDACTED_ROLL]",
+        masked,
+    )
+    # Mask 'my friend <Name>' / 'roommate <Name>' / 'friend named <Name>'
+    masked = re.sub(
+        r"\b((?:my\s+)?(?:best\s+)?(?:friend|roommate|junior|senior|classmate|buddy)\s+(?:named\s+|called\s+)?)([A-Z][a-z]{1,24}(?:\s+[A-Z][a-z]{1,24})?)",
+        r"\1[REDACTED_NAME]",
+        masked,
+    )
+    masked = re.sub(
+        r"\b((?:my\s+)?(?:friend|roommate)\s+(?:named\s+|called\s+)?)([a-z]{3,20})\b",
+        lambda m: (
+            m.group(0)
+            if m.group(2) in {"is", "was", "has", "had", "got", "said", "told", "seems", "looks", "needs", "wants", "feels", "who", "from", "in", "on", "at"}
+            else f"{m.group(1)}[REDACTED_NAME]"
+        ),
+        masked,
+        flags=re.IGNORECASE,
+    )
+    # Mask room numbers like 'Room 204', 'room no 12B'
+    masked = re.sub(
+        r"\b(room(?:\s+no\.?)?\s+)[A-Za-z]?\d{1,4}[A-Za-z]?\b",
+        r"\1[REDACTED_ROOM]",
+        masked,
+        flags=re.IGNORECASE,
+    )
+    return masked

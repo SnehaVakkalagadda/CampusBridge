@@ -37,7 +37,8 @@ export default function DashboardPage() {
   const isAccounts = role === 'staff' && user?.department_code === 'ACCOUNTS';
   const isHostel = role === 'staff' && user?.department_code === 'HOSTEL';
   const isAcademicStaff =
-    (role === 'staff' && !isAccounts && !isHostel && user?.department_code !== 'ANTI_RAGGING') ||
+    (role === 'staff' &&
+      !['ACCOUNTS', 'HOSTEL', 'ANTI_RAGGING', 'STUDENT_SUPPORT'].includes(user?.department_code)) ||
     role === 'admin';
   const isStudentOrMentor = role === 'student' || role === 'mentor';
   const isStaffOps = ['staff', 'counsellor', 'medical', 'admin'].includes(role);
@@ -362,7 +363,7 @@ export default function DashboardPage() {
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
             <Link
-              to="/get-support"
+              to="/support-navigator"
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               Talk to a person

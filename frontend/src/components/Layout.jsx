@@ -27,12 +27,14 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import ErrorBoundary from './ErrorBoundary';
 import QuickExitButton from './QuickExitButton';
 
 const PERSONAS = [
   { key: 'priya', label: 'Priya Nair · 2nd Yr CSE (Track 01 Demo)' },
   { key: 'student', label: 'Ananya · Student (1st Yr CSE)' },
   { key: 'mentor', label: 'Vikram · Senior Mentor' },
+  { key: 'navigator', label: 'Asha Menon · Support Navigator' },
   { key: 'staff', label: 'Prof. Sharma · Subject Coordinator' },
   { key: 'accounts', label: 'Suresh Menon · Accounts Officer' },
   { key: 'icc', label: 'Prof. Nandini · Anti-Ragging / ICC' },
@@ -87,8 +89,24 @@ export default function Layout({ children }) {
     const isAccounts = user?.department_code === 'ACCOUNTS';
     const isHostel = user?.department_code === 'HOSTEL';
     const isIcc = user?.department_code === 'ANTI_RAGGING';
+    const isNavigator = user?.department_code === 'STUDENT_SUPPORT';
 
-    if (isAccounts) {
+    if (isNavigator) {
+      navSections = [
+        {
+          title: 'Support Navigator Desk',
+          items: [
+            { to: '/', label: 'Navigator Dashboard', icon: Home },
+            { to: '/staff-dashboard', label: 'Navigator Handoff Inbox', icon: Inbox },
+            { to: '/triage-lab', label: 'Triage Test Bench', icon: Activity },
+          ],
+        },
+        {
+          title: 'Campus Reference',
+          items: [{ to: '/campus-map', label: 'Campus Map & Cabins', icon: MapPin }],
+        },
+      ];
+    } else if (isAccounts) {
       navSections = [
         {
           title: 'Accounts & Fees',
@@ -445,7 +463,7 @@ export default function Layout({ children }) {
         </header>
 
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 max-w-7xl w-full mx-auto">
-          {children}
+          <ErrorBoundary>{children}</ErrorBoundary>
         </main>
       </div>
 

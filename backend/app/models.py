@@ -51,6 +51,7 @@ class User(Base):
     role_id = Column(Integer, ForeignKey("roles.id"), nullable=False)
     department_id = Column(Integer, ForeignKey("departments.id"), nullable=True)
     designation = Column(String(120), default="")
+    phone = Column(String(30), default="")
     avatar_color = Column(String(30), default="#0D9488")
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -122,6 +123,8 @@ class Query(Base):
     route_reason = Column(Text, default="")
     primary_service_id = Column(Integer, ForeignKey("support_services.id"), nullable=True)
     secondary_service_id = Column(Integer, ForeignKey("support_services.id"), nullable=True)
+    request_kind = Column(String(40), default="standard")  # standard, third_party_consult, navigator
+    routed_from_query_id = Column(Integer, nullable=True)
     first_contact_promise_at = Column(DateTime, nullable=True)
     first_contact_promise_label = Column(String(100), default="")
     first_contact_at = Column(DateTime, nullable=True)
@@ -275,10 +278,12 @@ class Appointment(Base):
     __tablename__ = "appointments"
 
     id = Column(Integer, primary_key=True, index=True)
-    service_type = Column(String(30), nullable=False)  # counselling, medical
+    service_type = Column(String(30), nullable=False)  # counselling, medical, navigator
     staff_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     student_id = Column(Integer, ForeignKey("users.id"), nullable=True)
-    mode = Column(String(20), default="in_person")  # online, in_person
+    mode = Column(String(20), default="in_person")  # online, in_person, chat, callback
+    can_bring_friend = Column(Boolean, default=False)
+    slot_kind = Column(String(30), default="counselling")  # counselling, navigator
     slot_date = Column(String(20), nullable=False)  # YYYY-MM-DD
     slot_time = Column(String(40), nullable=False)  # e.g. 10:30 AM - 11:15 AM
     location_or_link = Column(String(200), default="")

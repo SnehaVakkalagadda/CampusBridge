@@ -249,4 +249,22 @@ export const api = {
   sendFeeAlert: (payload) =>
     request('/api/accounts/notify-students', { method: 'POST', body: JSON.stringify(payload) }),
   getFeeBroadcasts: () => request('/api/accounts/broadcasts'),
+
+  // Helper Flow ("I'm worried about someone else")
+  getHelperGuidance: (lang = 'en') =>
+    request(`/api/helper/guidance?lang=${encodeURIComponent(lang)}`),
+  submitHelperConsult: (payload) =>
+    request('/api/helper/consult', { method: 'POST', body: JSON.stringify(payload) }),
+  triggerHelperRemind: () => request('/api/helper/remind', { method: 'POST' }),
+
+  // Student Support Navigator
+  getNavigatorInfo: (simulateOffline = false) =>
+    request(`/api/navigator/info?simulate_offline=${simulateOffline ? 'true' : 'false'}`),
+  createNavigatorRequest: (payload) =>
+    request('/api/navigator/requests', { method: 'POST', body: JSON.stringify(payload) }),
+  routeNavigatorToService: (queryId, payload) =>
+    request(`/api/navigator/requests/${queryId}/route-to-service`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };

@@ -23,6 +23,7 @@ DEMO_ROLE_EMAILS = {
     "counsellor": "dr.meera@campusbridge.edu",
     "medical": "dr.kiran@campusbridge.edu",
     "icc": "icc.officer@campusbridge.edu",
+    "navigator": "navigator@campusbridge.edu",
     "admin": "dean.admin@campusbridge.edu",
 }
 

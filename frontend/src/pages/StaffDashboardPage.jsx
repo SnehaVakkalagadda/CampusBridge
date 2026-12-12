@@ -22,6 +22,9 @@ export default function StaffDashboardPage() {
   const [materialRequests, setMaterialRequests] = useState([]);
   const [selectedQuery, setSelectedQuery] = useState(null);
   const [eligibleAssignees, setEligibleAssignees] = useState([]);
+  const [supportMap, setSupportMap] = useState([]);
+  const [navTargetServiceId, setNavTargetServiceId] = useState('');
+  const [navRouteReason, setNavRouteReason] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [replyText, setReplyText] = useState('');
@@ -35,18 +38,22 @@ export default function StaffDashboardPage() {
   });
 
   const isAcademicStaff =
-    (user?.role === 'staff' && !['ACCOUNTS', 'HOSTEL', 'ANTI_RAGGING'].includes(user?.department_code)) ||
+    (user?.role === 'staff' &&
+      !['ACCOUNTS', 'HOSTEL', 'ANTI_RAGGING', 'STUDENT_SUPPORT'].includes(user?.department_code)) ||
     user?.role === 'admin';
   const isAccounts = user?.department_code === 'ACCOUNTS';
+  const isNavigator = user?.department_code === 'STUDENT_SUPPORT';
 
   const loadData = async () => {
     try {
-      const [inbox, matReqs] = await Promise.all([
+      const [inbox, matReqs, smap] = await Promise.all([
         api.getStaffInbox(statusFilter, priorityFilter),
         isAcademicStaff ? api.getMaterialRequests() : Promise.resolve([]),
+        isNavigator || user?.role === 'admin' ? api.getSupportMap() : Promise.resolve([]),
       ]);
       setQueries(inbox);
       setMaterialRequests(matReqs);
+      setSupportMap(smap);
       if (inbox.length > 0 && !selectedQuery) {
         setSelectedQuery(inbox[0]);
       } else if (selectedQuery) {
@@ -91,6 +98,24 @@ export default function StaffDashboardPage() {
       setSelectedQuery(updated);
       await loadData();
       showToast('Case reassigned to eligible staff member.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleNavigatorRoute = async (e) => {
+    e.preventDefault();
+    if (!selectedQuery || !navTargetServiceId) return;
+    try {
+      const res = await api.routeNavigatorToService(selectedQuery.id, {
+        service_id: Number(navTargetServiceId),
+        reason: navRouteReason,
+      });
+      setNavTargetServiceId('');
+      setNavRouteReason('');
+      await loadData();
+      await refreshNotifications();
+      showToast(`Routed to ${res.service_name} (${res.downstream_ticket_code}) with approved summary.`);
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -250,6 +275,16 @@ export default function StaffDashboardPage() {
                       {q.ticket_code}
                     </span>
                     <div className="flex items-center gap-1.5">
+                      {q.request_kind === 'third_party_consult' && (
+                        <span className="inline-flex items-center rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-900">
+                          Helper asking about a friend
+                        </span>
+                      )}
+                      {q.request_kind === 'navigator' && (
+                        <span className="inline-flex items-center rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-900">
+                          Navigator
+                        </span>
+                      )}
                       {q.is_escalated && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
                           <AlertTriangle className="h-2.5 w-2.5" />
@@ -282,6 +317,11 @@ export default function StaffDashboardPage() {
                     </span>
                     <TriageLevelBadge level={selectedQuery.triage_level} />
                     <PriorityBadge priority={selectedQuery.priority} />
+                    {selectedQuery.request_kind === 'third_party_consult' && (
+                      <span className="inline-flex items-center rounded-full bg-indigo-100 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-bold text-indigo-900">
+                        Helper asking about a friend
+                      </span>
+                    )}
                     {selectedQuery.is_escalated && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
                         <AlertTriangle className="h-3 w-3" />
@@ -352,7 +392,7 @@ export default function StaffDashboardPage() {
                         </option>
                         {eligibleAssignees.map((a) => (
                           <option key={a.id} value={a.id}>
-                            {a.full_name} ({a.role_display})
+                            {a.full_name} ({a.designation || a.role})
                           </option>
                         ))}
                       </select>
@@ -388,6 +428,46 @@ export default function StaffDashboardPage() {
                 <div className="font-bold text-navy-900">Shared Request Details</div>
                 <p className="leading-relaxed whitespace-pre-line">{selectedQuery.description}</p>
               </div>
+
+              {(isNavigator || user?.role === 'admin') &&
+                selectedQuery.request_kind === 'navigator' &&
+                supportMap.length > 0 && (
+                  <form
+                    onSubmit={handleNavigatorRoute}
+                    className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3 text-xs"
+                  >
+                    <div className="font-extrabold text-navy-900">
+                      Navigator Action: Route to Downstream Service (Keeps Approved Summary)
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-2.5">
+                      <select
+                        aria-label="Choose destination support service"
+                        required
+                        value={navTargetServiceId}
+                        onChange={(e) => setNavTargetServiceId(e.target.value)}
+                        className="input-field bg-white text-xs"
+                      >
+                        <option value="">Select support service...</option>
+                        {supportMap.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        aria-label="Handoff note for receiving service"
+                        value={navRouteReason}
+                        onChange={(e) => setNavRouteReason(e.target.value)}
+                        placeholder="Optional handoff note (summary stays intact)..."
+                        className="input-field bg-white text-xs"
+                      />
+                    </div>
+                    <button type="submit" className="btn-navy text-xs py-2">
+                      Route to Selected Service
+                    </button>
+                  </form>
+                )}
 
               {/* Thread & Response */}
               <div className="space-y-3">

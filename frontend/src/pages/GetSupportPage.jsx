@@ -23,6 +23,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { api } from '../api/client';
+import HelperFlow from '../components/HelperFlow';
 import QuickExitButton from '../components/QuickExitButton';
 import { PriorityBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
@@ -259,14 +260,13 @@ export default function GetSupportPage() {
             <Clock className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
             My Requests ({myQueries.length})
           </button>
-          <button
-            type="button"
-            onClick={handleTalkToHumanNavigator}
+          <Link
+            to="/support-navigator"
             className="btn-secondary text-xs py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
           >
             <UserCheck className="h-3.5 w-3.5 text-navy-900" aria-hidden="true" />
             Talk to a person instead
-          </button>
+          </Link>
           <QuickExitButton />
         </div>
       </div>
@@ -355,24 +355,13 @@ export default function GetSupportPage() {
             </div>
 
             {worriedAboutOther && (
-              <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-5 space-y-3">
-                <div className="text-sm font-extrabold text-rose-950">
-                  Supporting a friend or roommate (No record created about them)
-                </div>
-                <p className="text-xs text-rose-900 leading-relaxed">
-                  If you&apos;re worried about a peer, do not enter their name into a ticket. Use the direct contacts below so trained staff can help discreetly:
-                </p>
-                <div className="grid sm:grid-cols-2 gap-3 text-xs">
-                  <div className="rounded-xl bg-white border border-rose-200 p-3">
-                    <div className="font-bold text-navy-900">Tele-MANAS (24/7 National Helpline)</div>
-                    <div className="font-extrabold text-rose-700 mt-0.5">14416 / 1-800-891-4416</div>
-                  </div>
-                  <div className="rounded-xl bg-white border border-rose-200 p-3">
-                    <div className="font-bold text-navy-900">Student Welfare Dean / 24/7 Campus Line (Demo)</div>
-                    <div className="font-extrabold text-rose-700 mt-0.5">Ext. 5555 · Ext. 1001</div>
-                  </div>
-                </div>
-              </div>
+              <HelperFlow
+                onStartOwnSupport={() => {
+                  setWorriedAboutOther(false);
+                  setStep('tell');
+                }}
+                onClose={() => setWorriedAboutOther(false)}
+              />
             )}
           </div>
 
@@ -381,13 +370,12 @@ export default function GetSupportPage() {
             <p className="text-xs text-slate-700 leading-relaxed">
               You never have to use automated matching. Reach a human Student Support Navigator or browse all 13 campus support services anytime.
             </p>
-            <button
-              type="button"
-              onClick={handleTalkToHumanNavigator}
-              className="btn-navy w-full text-xs"
+            <Link
+              to="/support-navigator"
+              className="btn-navy w-full text-xs text-center"
             >
               Connect with Support Navigator
-            </button>
+            </Link>
             <Link to="/campus-map" className="btn-secondary w-full text-xs">
               View Campus Offices &amp; Checklists
             </Link>
@@ -990,6 +978,12 @@ export default function GetSupportPage() {
                       Demo: Fast-forward 3 days
                     </button>
                   </div>
+
+                  {activeTicket.checkin_due_at && new Date(activeTicket.checkin_due_at) <= new Date() && (
+                    <div className="rounded-xl border border-indigo-300 bg-white px-3.5 py-2.5 text-xs text-indigo-950 font-semibold">
+                      3-Day Check-In Ready: Even if your issue hasn&apos;t been solved yet, let us know below so we can keep supporting you or escalate immediately.
+                    </div>
+                  )}
 
                   {activeTicket.checkin_status && activeTicket.checkin_status !== 'pending' ? (
                     <div className="flex items-center gap-2 text-xs font-bold text-emerald-800">

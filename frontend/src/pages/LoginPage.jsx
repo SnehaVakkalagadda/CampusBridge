@@ -37,6 +37,14 @@ const DEMO_CARDS = [
     color: 'border-indigo-200 bg-indigo-50/50 hover:border-indigo-400',
   },
   {
+    key: 'navigator',
+    name: 'Asha Menon',
+    role: 'Student Support Navigator',
+    desc: 'Claim navigator requests, talk directly with students & route cleanly to any office.',
+    badge: 'Navigator Desk',
+    color: 'border-teal-200 bg-teal-50/50 hover:border-teal-500',
+  },
+  {
     key: 'staff',
     name: 'Prof. Rajesh Sharma',
     role: 'Faculty / Subject Coordinator',

@@ -60,43 +60,53 @@ CampusBridge never relies on an LLM for crisis or misconduct detection:
 
 ---
 
-## 4. What Is Real vs. Seeded Demo vs. Roadmap
+## 4. Key Features & Verification Status
+
+| Feature | Summary | Status |
+| :--- | :--- | :--- |
+| **Guided Get Support (`/get-support`)** | 6-step student triage: Privacy, Multilingual Input + Voice, Skippable Follow-Ups, Dual Routing, Tell-It-Once Approval, 3-Day Check-In | Backend + Build Verified (`pytest`) |
+| **Helper Flow ("Worried about someone else")** | `HelperFlow.jsx` + `POST /api/helper/consult`: danger check, noticed chips, static EN/HI/TE Ask-Listen-Connect guide (`helper_guidance.json`), identifier masking (`mask_identifiers`), friend-free records, 2-day check-in | Backend + Build Verified (`pytest`; browser walkthrough pending Chrome DevTools) |
+| **Student Support Navigator (`/support-navigator`)** | `SupportNavigatorPage.jsx` + `/api/navigator/*`: live/offline availability card, In-app chat/Callback/Walk-in form, 4 slots, safety screen, Navigator inbox (`navigator@campusbridge.edu`) with downstream service routing, React `ErrorBoundary` | Backend + Build Verified (`pytest`; browser walkthrough pending Chrome DevTools) |
+| **Safety & Risk Screening (`safety.py`)** | Word-boundary deterministic crisis check + category/priority override + per-ticket alias + medical/ICC role isolation | Verified (`20 passed` in `pytest`) |
+
+## 5. What Is Real vs. Seeded Demo vs. Roadmap
 
 | Area | Implemented Now (Real in Prototype) | Seeded Demo Data | Future Production Roadmap |
 | :--- | :--- | :--- | :--- |
-| **Safety & Risk Engine** | Deterministic regex/boundary lexicon (`safety.py` + `risk_lexicon.json`), overrides, audit tests | Multilingual sample crisis/non-crisis phrases in `/triage-lab` | Verified crisis-desk SMS/telephony webhook & 24/7 on-call pager |
-| **Routing & Persistence** | FastAPI + SQLite (`campusbridge.db`), role-scoped visibility, consented `approved_summary`, first-contact promises, escalation sweep, 3-day check-in | 13 Support Map services (`support_services`), Priya Nair & overdue demo case (`CB-2026-106`), sample circulars & resources | University SSO (SAML/OIDC), live registrar & hostel ERP sync |
+| **Safety & Risk Engine** | Deterministic regex/boundary lexicon (`safety.py` + `risk_lexicon.json`), `mask_identifiers()`, overrides, audit tests | Multilingual sample crisis/non-crisis phrases in `/triage-lab` | Verified crisis-desk SMS/telephony webhook & 24/7 on-call pager |
+| **Routing & Persistence** | FastAPI + SQLite (`campusbridge.db`), role-scoped visibility, consented `approved_summary`, first-contact promises, escalation sweep, 3-day check-in message | 13 Support Map services (`support_services`), Priya Nair & overdue demo case (`CB-2026-106`), 2 bring-a-friend slots, 4 navigator slots | University SSO (SAML/OIDC), live registrar & hostel ERP sync |
 | **Triage Engine** | Offline deterministic rules + stepped-care `triage_v2.py`; optional schema-constrained Gemini call when `GEMINI_API_KEY` is set (5s timeout, fallback to rules) | *"Rules engine (offline demo mode)"* indicator when no key is set | Fine-tuned multilingual academic/campus RAG over institutional policy PDFs |
 | **Helplines & Contacts** | Real national helplines: **Tele-MANAS `14416 / 1-800-891-4416`** and **Anti-Ragging `1800-180-5522`** | Campus desk extensions & room numbers marked `(Demo)` | Live campus PBX & automated booking calendar sync |
 
 ---
 
-## 5. User Roles & Demo Accounts
+## 6. User Roles & Demo Accounts
 
-All demo personas share password `demo123` (or 1-click sign-in on LoginPage / top-right persona switcher):
+All seeded accounts use password `password123` (or 1-click sign-in on LoginPage / top-right persona switcher):
 
 | Role | Demo Account | Primary Focus |
 | :--- | :--- | :--- |
-| **Track 01 Student** | `priya.nair@campusbridge.edu` | Guided `/get-support`, dual-route handoff, check-in |
-| **Student (Fresher)** | `ananya.reddy@campusbridge.edu` | Quick chat, Ask Privately, Academic Resources, Wellbeing |
-| **Senior / Mentor** | `vikram.aditya@campusbridge.edu` | Student features + tagged questions in Ask Seniors |
-| **Faculty / Coordinator** | `rajesh.sharma@campusbridge.edu` | Department Handoff Inbox, Upload Materials, Events |
-| **Accounts & Fees** | `suresh.menon@campusbridge.edu` | Fee/scholarship Handoff Inbox, Fee Circulars & Alerts |
+| **Track 01 Student** | `priya.cse@campusbridge.edu` | Guided `/get-support`, dual-route handoff, check-in |
+| **Student (Fresher)** | `ananya.cse@campusbridge.edu` | Quick chat, Ask Privately, Helper Flow, Navigator |
+| **Senior / Mentor** | `vikram.mentor@campusbridge.edu` | Student features + tagged questions in Ask Seniors |
+| **Support Navigator** | `navigator@campusbridge.edu` | Navigator Inbox (`STUDENT_SUPPORT`), claim, reply, route downstream |
+| **Faculty / Coordinator** | `prof.sharma@campusbridge.edu` | Department Handoff Inbox, Upload Materials, Events |
+| **Accounts & Fees** | `accounts.officer@campusbridge.edu` | Fee/scholarship Handoff Inbox, Fee Circulars & Alerts |
 | **Anti-Ragging / ICC** | `icc.officer@campusbridge.edu` | Confidential `safety_conduct` Handoff Inbox |
-| **Counsellor** | `meera.krishnan@campusbridge.edu` | Confidential Care Inbox, Wellbeing Slots & Case Tracker |
-| **Medical Officer** | `kiran.deshmukh@campusbridge.edu` | Direct medical & urgent health requests (`MEDICAL`) |
-| **Administrator** | `arvind.kapoor@campusbridge.edu` | Insights & Moderation, `/triage-lab`, Escalations |
+| **Counsellor** | `dr.meera@campusbridge.edu` | Confidential Care Inbox (`Helper asking about a friend` badge), Slots |
+| **Medical Officer** | `dr.kiran@campusbridge.edu` | Direct medical & urgent health requests (`MEDICAL`) |
+| **Administrator** | `dean.admin@campusbridge.edu` | Insights & Moderation, `/triage-lab`, Escalations |
 
 ---
 
-## 6. Tech Stack
+## 7. Tech Stack
 
 - **Backend:** Python 3.10+, FastAPI, SQLAlchemy 2.x, SQLite, Pydantic v2, `pytest`, `httpx`, optional `google-genai`
 - **Frontend:** React 18, Vite 6, React Router v6, Tailwind CSS, Lucide React, Recharts
 
 ---
 
-## 7. Running Locally (Separate Backend & Frontend Terminals)
+## 8. Running Locally (Separate Backend & Frontend Terminals)
 
 ### 1. Backend (`FastAPI` on port `8000`)
 

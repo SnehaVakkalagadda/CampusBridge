@@ -11,6 +11,8 @@ from .routers import (
     community,
     events,
     feedback,
+    helper,
+    navigator,
     notifications,
     queries,
     resources,
@@ -49,6 +51,8 @@ app.include_router(resources.router)
 app.include_router(community.router)
 app.include_router(wellbeing.router)
 app.include_router(support_map.router)
+app.include_router(helper.router)
+app.include_router(navigator.router)
 app.include_router(campus.router)
 app.include_router(events.router)
 app.include_router(feedback.router)

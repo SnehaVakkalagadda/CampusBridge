@@ -138,7 +138,7 @@ export default function AssistantPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            to="/get-support"
+            to="/support-navigator"
             className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
           >
             Talk to a person instead

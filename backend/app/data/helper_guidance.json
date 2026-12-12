@@ -1,0 +1,83 @@
+{
+  "en": {
+    "language": "English",
+    "ask_listen_connect": [
+      {
+        "step": "Ask",
+        "detail": "Pick a quiet, private moment. Gently ask what has been going on and listen without interrupting. Asking directly about suicide does not put the idea in their head."
+      },
+      {
+        "step": "Listen",
+        "detail": "Stay calm and let them speak without lecturing or trying to fix everything right away. Don't promise to keep it secret if their safety is at risk."
+      },
+      {
+        "step": "Connect",
+        "detail": "Offer to share a support link, sit beside them while they call, or walk together to a drop-in session."
+      }
+    ],
+    "opening_lines": [
+      "I've noticed you seem really overwhelmed lately — how are you holding up right now?",
+      "You don't have to carry this alone. Would you like to talk, or just sit together for a bit?",
+      "Sometimes things pile up so much it's hard to cope. Are you having thoughts of hurting yourself?",
+      "If you're open to it, I can walk with you to Counselling or help you message a navigator together."
+    ],
+    "key_reminders": [
+      "Asking directly about suicide does not put the idea in their head.",
+      "Don't promise to keep it secret if their safety is at risk."
+    ]
+  },
+  "hi": {
+    "language": "हिन्दी (Hindi)",
+    "ask_listen_connect": [
+      {
+        "step": "Ask (पूछें)",
+        "detail": "शांत और निजी समय चुनें और आराम से पूछें कि क्या चल रहा है। आत्महत्या के बारे में सीधे पूछने से किसी के मन में यह विचार नहीं आता (Asking directly about suicide does not put the idea in their head)."
+      },
+      {
+        "step": "Listen (सुनें)",
+        "detail": "बिना टोके और बिना तुरंत सलाह थोपे उनकी बात ध्यान से सुनें। अगर उनकी सुरक्षा को खतरा है तो बात गुप्त रखने का वादा न करें (Don't promise to keep it secret if their safety is at risk)."
+      },
+      {
+        "step": "Connect (जोड़ें)",
+        "detail": "उन्हें सपोर्ट लिंक भेजें, कॉल करते समय उनके पास रहें, या साथ में काउंसलर ड्रॉप-इन में चलने की पेशकश करें।"
+      }
+    ],
+    "opening_lines": [
+      "मैंने देखा कि तुम कुछ दिनों से काफी परेशान लग रहे हो — अभी कैसा महसूस कर रहे हो?",
+      "तुम्हें यह सब अकेले नहीं झेलना है। क्या तुम थोड़ा बात करना चाहोगे?",
+      "कभी-कभी दबाव इतना बढ़ जाता है कि संभालना मुश्किल होता है — क्या तुम्हारे मन में खुद को नुकसान पहुँचाने के ख्याल आ रहे हैं?",
+      "अगर तुम चाहो तो मैं तुम्हारे साथ वेलनेस सेंटर चल सकता/सकती हूँ या हम सपोर्ट नेविगेटर को मैसेज कर सकते हैं।"
+    ],
+    "key_reminders": [
+      "Asking directly about suicide does not put the idea in their head (सीधे पूछने से यह विचार दिमाग में नहीं आता)।",
+      "Don't promise to keep it secret if their safety is at risk (सुरक्षा का खतरा हो तो गुप्त रखने का वादा न करें)।"
+    ]
+  },
+  "te": {
+    "language": "తెలుగు (Telugu)",
+    "ask_listen_connect": [
+      {
+        "step": "Ask (అడగండి)",
+        "detail": "ప్రశాంతమైన, ప్రైవేట్ సమయం చూసి ఏం జరుగుతుందో నెమ్మదిగా అడగండి. ఆత్మహత్య గురించి నేరుగా అడగడం వల్ల ఆ ఆలోచన రాదు (Asking directly about suicide does not put the idea in their head)."
+      },
+      {
+        "step": "Listen (వినండి)",
+        "detail": "వెంటనే ఉపదేశాలు ఇవ్వకుండా ప్రశాంతంగా వారి మాట వినండి. వారి భద్రతకు ప్రమాదం ఉంటే విషయాన్ని రహస్యంగా ఉంచుతానని మాటివ్వకండి (Don't promise to keep it secret if their safety is at risk)."
+      },
+      {
+        "step": "Connect (కలపండి)",
+        "detail": "సపోర్ట్ లింక్ షేర్ చేయండి, వారు కాల్ చేస్తున్నప్పుడు పక్కన ఉండండి, లేదా కలిసి డ్రాప్-ఇన్ సెషన్‌కు వెళ్దామని చెప్పండి."
+      }
+    ],
+    "opening_lines": [
+      "ఈ మధ్య నువ్వు చాలా ఒత్తిడిలో ఉన్నట్లు అనిపిస్తోంది — ఇప్పుడు ఎలా అనిపిస్తోంది?",
+      "దీనినంతా నువ్వు ఒక్కడివే మోయాల్సిన అవసరం లేదు. కొంచెం మాట్లాడుకుందామా?",
+      "కొన్నిసార్లు పరిస్థితి చాలా భారంగా అనిపిస్తుంది — నిన్ను నువ్వు గాయపరుచుకోవాలనే ఆలోచనలు వస్తున్నాయా?",
+      "నీకు ఓకే అయితే, నేను నీతో కలిసి కౌన్సెలింగ్ సెంటర్‌కు లేదా సపోర్ట్ నేవిగేటర్ దగ్గరకు వస్తాను."
+    ],
+    "key_reminders": [
+      "Asking directly about suicide does not put the idea in their head.",
+      "Don't promise to keep it secret if their safety is at risk."
+    ]
+  }
+}

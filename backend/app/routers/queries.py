@@ -222,6 +222,8 @@ def _can_staff_view_query(user: User, q: Query) -> bool:
             return False
         if cat_slug == "safety_conduct":
             return bool(user.department and user.department.code == "ANTI_RAGGING")
+        if cat_slug == "navigator":
+            return bool(user.department and user.department.code == "STUDENT_SUPPORT")
         if user.department_id and q.routed_department_id:
             if user.department.code == "ACCOUNTS":
                 return cat_slug in ("fees", "scholarships")
@@ -230,8 +232,12 @@ def _can_staff_view_query(user: User, q: Query) -> bool:
     if role == "admin":
         return cat_slug not in ("mental_health", "medical")
     if role == "mentor":
-        # Mentors NEVER see safety_conduct, clinical, or sensitive tickets
-        return q.triage_level == 2 and not is_sensitive and cat_slug != "safety_conduct"
+        # Mentors NEVER see safety_conduct, clinical, navigator, or sensitive tickets
+        return (
+            q.triage_level == 2
+            and not is_sensitive
+            and cat_slug not in ("safety_conduct", "navigator")
+        )
     return False
 
 
@@ -347,6 +353,8 @@ def _serialize_query(q: Query, viewer: User) -> dict:
         "checkin_due_at": q.checkin_due_at.isoformat() if q.checkin_due_at else None,
         "checkin_status": q.checkin_status or "pending",
         "checkin_note": q.checkin_note or "",
+        "request_kind": q.request_kind or "standard",
+        "routed_from_query_id": q.routed_from_query_id,
         "sla_hours": q.sla_hours,
         "is_escalated": bool(q.is_escalated),
         "escalated_at": q.escalated_at.isoformat() if q.escalated_at else None,
@@ -1021,8 +1029,13 @@ def fast_forward_checkin_demo(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Demo helper: fast-forwards 3-day check-in window so it is immediately ready."""
-    q = db.query(Query).filter(Query.id == query_id).first()
+    """Demo helper: fast-forwards 3-day check-in window and posts an automated check-in follow-up message."""
+    q = (
+        db.query(Query)
+        .options(joinedload(Query.responses), joinedload(Query.routed_department))
+        .filter(Query.id == query_id)
+        .first()
+    )
     if not q or (q.student_id != current_user.id and current_user.role.name not in ("admin", "staff", "counsellor")):
         raise HTTPException(status_code=403, detail="Not authorised.")
     now = datetime.utcnow()
@@ -1030,5 +1043,46 @@ def fast_forward_checkin_demo(
     q.checkin_due_at = now - timedelta(minutes=5)
     if q.status in ("received", "assigned"):
         q.status = "in_progress"
+
+    # Always post an automated 3-day follow-up message if not already posted
+    has_checkin_msg = any((r.attachment_label or "") == "3-Day Check-In" for r in q.responses)
+    if not has_checkin_msg:
+        responder_id = q.assigned_to_id or current_user.id
+        dept_name = q.routed_department.name if q.routed_department else "the support desk"
+        if len(q.responses) == 0:
+            msg = (
+                f"3-Day Automated Check-In: It has been 3 days since your request was matched to {dept_name}, "
+                "and we haven't seen a staff reply yet. Even if the problem is still unresolved, please tell us "
+                "below ('Yes', 'Partly', or 'No — Reopen routing') so we can escalate or connect you to another person."
+            )
+        elif q.status != "resolved":
+            msg = (
+                f"3-Day Automated Check-In: It has been 3 days since your request was picked up by {dept_name}. "
+                "Your issue is still marked open — did you get what you needed, or would you like us to escalate?"
+            )
+        else:
+            msg = (
+                "3-Day Automated Check-In: It has been 3 days since this was resolved. "
+                "Did the support fully solve your problem?"
+            )
+        db.add(
+            QueryResponse(
+                query_id=q.id,
+                responder_id=responder_id,
+                message=msg,
+                is_official=True,
+                attachment_label="3-Day Check-In",
+            )
+        )
+        db.add(
+            Notification(
+                user_id=q.student_id,
+                title=f"3-Day Check-In on {q.ticket_code}",
+                message="It has been 3 days — let us know if your issue was resolved or still needs attention.",
+                notif_type="query",
+                link_path="/get-support",
+            )
+        )
+
     db.commit()
     return {"ok": True, "checkin_due_at": q.checkin_due_at.isoformat()}

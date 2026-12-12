@@ -65,30 +65,32 @@ def seed_database(force_reset: bool = False):
             "WELLBEING": Department(code="WELLBEING", name="Counselling & Wellness Centre", category_scope="mental_health", contact_email="counselling@campusbridge.edu", office_location="Wellness Block, Room W-102", opening_hours="9:30 AM – 6:00 PM (24/7 Helpline)"),
             "MEDICAL": Department(code="MEDICAL", name="Campus Medical Centre", category_scope="medical", contact_email="medical@campusbridge.edu", office_location="East Wing, Ground Floor", opening_hours="24/7 First-Aid · OP 9 AM – 7 PM"),
             "ANTI_RAGGING": Department(code="ANTI_RAGGING", name="Anti-Ragging & Internal Complaints Cell", category_scope="safety_conduct", contact_email="icc@campusbridge.edu", office_location="Admin Block, Confidential Room ADM-108", opening_hours="9:00 AM – 6:00 PM (24/7 National Helpline)"),
+            "STUDENT_SUPPORT": Department(code="STUDENT_SUPPORT", name="Student Support Navigator Desk", category_scope="navigator", contact_email="navigator@campusbridge.edu", office_location="Admin Block Ground Foyer Desk", opening_hours="Mon–Sat · 9:00 AM – 6:00 PM"),
         }
         db.add_all(depts.values())
         db.flush()
 
         # 3. Users (covering all roles + dept contacts)
         pw = hash_password("password123")
-        ananya = User(email="ananya.cse@campusbridge.edu", password_hash=pw, full_name="Ananya Reddy", anon_alias="Campus Member #CB-1042", role_id=roles["student"].id, designation="B.Tech CSE · 1st Year", avatar_color="#0D9488")
-        rohan = User(email="rohan.ece@campusbridge.edu", password_hash=pw, full_name="Rohan Verma", anon_alias="Campus Member #CB-1089", role_id=roles["student"].id, designation="B.Tech ECE · 2nd Year", avatar_color="#0284C7")
-        priya = User(email="priya.cse@campusbridge.edu", password_hash=pw, full_name="Priya Nair", anon_alias="Campus Member #CB-1104", role_id=roles["student"].id, designation="B.Tech CSE · 2nd Year", avatar_color="#7C3AED")
+        ananya = User(email="ananya.cse@campusbridge.edu", password_hash=pw, full_name="Ananya Reddy", anon_alias="Campus Member #CB-1042", role_id=roles["student"].id, designation="B.Tech CSE · 1st Year", phone="+91-98450-12002", avatar_color="#0D9488")
+        rohan = User(email="rohan.ece@campusbridge.edu", password_hash=pw, full_name="Rohan Verma", anon_alias="Campus Member #CB-1089", role_id=roles["student"].id, designation="B.Tech ECE · 2nd Year", phone="+91-98450-12003", avatar_color="#0284C7")
+        priya = User(email="priya.cse@campusbridge.edu", password_hash=pw, full_name="Priya Nair", anon_alias="Campus Member #CB-1104", role_id=roles["student"].id, designation="B.Tech CSE · 2nd Year", phone="+91-98450-12001", avatar_color="#7C3AED")
 
-        vikram = User(email="vikram.mentor@campusbridge.edu", password_hash=pw, full_name="Vikram Aditya", anon_alias="Senior Mentor #CB-2011", role_id=roles["mentor"].id, department_id=depts["CSE"].id, designation="Student Mentor & Academic Council Lead", avatar_color="#0F766E")
+        vikram = User(email="vikram.mentor@campusbridge.edu", password_hash=pw, full_name="Vikram Aditya", anon_alias="Senior Mentor #CB-2011", role_id=roles["mentor"].id, department_id=depts["CSE"].id, designation="Student Mentor & Academic Council Lead", phone="+91-98450-12004", avatar_color="#0F766E")
         sneha_rep = User(email="sneha.council@campusbridge.edu", password_hash=pw, full_name="Sneha Kulkarni", anon_alias="Council Rep #CB-2019", role_id=roles["mentor"].id, department_id=depts["HOSTEL"].id, designation="Hostel & Welfare Student Representative", avatar_color="#D97706")
 
         prof_sharma = User(email="prof.sharma@campusbridge.edu", password_hash=pw, full_name="Prof. Rajesh Sharma", anon_alias="Faculty #CB-3001", role_id=roles["staff"].id, department_id=depts["CSE"].id, designation="Subject Coordinator · CSE Dept", avatar_color="#0F2942")
         accounts_off = User(email="accounts.officer@campusbridge.edu", password_hash=pw, full_name="Suresh Menon", anon_alias="Accounts #CB-3004", role_id=roles["staff"].id, department_id=depts["ACCOUNTS"].id, designation="Senior Accounts & Scholarship Officer", avatar_color="#1E4D7B")
         warden = User(email="hostel.warden@campusbridge.edu", password_hash=pw, full_name="Kavitha Rao", anon_alias="Hostel #CB-3008", role_id=roles["staff"].id, department_id=depts["HOSTEL"].id, designation="Chief Hostel Warden", avatar_color="#0369A1")
         icc_officer = User(email="icc.officer@campusbridge.edu", password_hash=pw, full_name="Prof. Nandini Rao", anon_alias="ICC #CB-3012", role_id=roles["staff"].id, department_id=depts["ANTI_RAGGING"].id, designation="Anti-Ragging & ICC Presiding Officer", avatar_color="#B91C1C")
+        navigator_staff = User(email="navigator@campusbridge.edu", password_hash=pw, full_name="Asha Menon", anon_alias="Navigator #CB-3015", role_id=roles["staff"].id, department_id=depts["STUDENT_SUPPORT"].id, designation="Student Support Navigator", phone="Ext. 1010 (Demo)", avatar_color="#0D9488")
 
         dr_meera = User(email="dr.meera@campusbridge.edu", password_hash=pw, full_name="Dr. Meera Krishnan", anon_alias="Counsellor #CB-4001", role_id=roles["counsellor"].id, department_id=depts["WELLBEING"].id, designation="Lead Campus Psychologist & Counsellor", avatar_color="#0D9488")
         dr_kiran = User(email="dr.kiran@campusbridge.edu", password_hash=pw, full_name="Dr. Kiran Deshmukh", anon_alias="Medical #CB-4002", role_id=roles["medical"].id, department_id=depts["MEDICAL"].id, designation="Campus Medical Officer", avatar_color="#DC2626")
 
         dean_admin = User(email="dean.admin@campusbridge.edu", password_hash=pw, full_name="Dr. Arvind Kapoor", anon_alias="Admin #CB-5001", role_id=roles["admin"].id, department_id=depts["ADMIN"].id, designation="Dean of Student Affairs & Admin", avatar_color="#0F2942")
 
-        all_users = [ananya, rohan, priya, vikram, sneha_rep, prof_sharma, accounts_off, warden, icc_officer, dr_meera, dr_kiran, dean_admin]
+        all_users = [ananya, rohan, priya, vikram, sneha_rep, prof_sharma, accounts_off, warden, icc_officer, navigator_staff, dr_meera, dr_kiran, dean_admin]
         db.add_all(all_users)
         db.flush()
 
@@ -111,6 +113,7 @@ def seed_database(force_reset: bool = False):
             "mental_health": QueryCategory(slug="mental_health", name="Mental Health & Counselling", description="Confidential emotional support, stress, anxiety & counselling requests.", default_department_id=depts["WELLBEING"].id, is_sensitive=True),
             "medical": QueryCategory(slug="medical", name="Medical & First-Aid Support", description="Campus clinic visits, health emergencies, medical certificates & nurse support.", default_department_id=depts["MEDICAL"].id, is_sensitive=True),
             "safety_conduct": QueryCategory(slug="safety_conduct", name="Safety, Ragging & Harassment", description="Confidential reporting to the Anti-Ragging & Internal Complaints Committee.", default_department_id=depts["ANTI_RAGGING"].id, is_sensitive=True),
+            "navigator": QueryCategory(slug="navigator", name="Student Support Navigator", description="Direct human triage & guidance from the Student Support Navigator Desk.", default_department_id=depts["STUDENT_SUPPORT"].id, is_sensitive=True),
         }
         db.add_all(cats.values())
         db.flush()
@@ -140,7 +143,7 @@ def seed_database(force_reset: bool = False):
             "disability_support": SupportService(slug="disability_support", name="Disability & Accessibility Support", who_it_is_for="Exam scribes, extra time, assistive tools, and classroom accommodations.", how_to_access="Request confidentially; no public disclosure required.", hours="Mon–Sat · 9:30 AM – 5:00 PM", typical_wait_days=2, current_wait_days=2, referral_needed=False, contact_channel="Ext. 1025 · admin@campusbridge.edu (Demo)", location="Admin Block, Room ADM-105", is_crisis=False, languages="English, Hindi, Telugu", department_code="ADMIN", interim_options="[]"),
             "peer_mentors": SupportService(slug="peer_mentors", name="Peer Mentors", who_it_is_for="Fresher orientation, exam prep tips, clubs, and everyday campus navigation.", how_to_access="Ask Seniors forum or evening mentor drop-in.", hours="Evenings · 6:00 PM – 9:30 PM", typical_wait_days=0, current_wait_days=0, referral_needed=False, contact_channel="Ask Seniors · vikram.mentor@campusbridge.edu (Demo)", location="Central Library Lounge / Online", is_crisis=False, languages="English, Hindi, Telugu", department_code="CSE", interim_options="[]"),
             "student_welfare_dean": SupportService(slug="student_welfare_dean", name="Student Welfare Dean", who_it_is_for="Complex multi-office issues, emergency welfare coordination, and third-party peer concerns.", how_to_access="Direct escalation or confidential office visit.", hours="Mon–Sat · 10:00 AM – 5:00 PM", typical_wait_days=1, current_wait_days=1, referral_needed=False, contact_channel="Ext. 1001 · dean.admin@campusbridge.edu (Demo)", location="Admin Block, Room ADM-101", is_crisis=False, languages="English, Hindi, Telugu", department_code="ADMIN", interim_options="[]"),
-            "support_navigator": SupportService(slug="support_navigator", name="Student Support Navigator", who_it_is_for="When you aren't sure which office handles your concern — a human helps sort it out once.", how_to_access="Route through CampusBridge and choose 'Talk to a person instead'.", hours="Mon–Sat · 9:00 AM – 6:00 PM", typical_wait_days=1, current_wait_days=1, referral_needed=False, contact_channel="Ext. 1010 · admin@campusbridge.edu (Demo)", location="Admin Block Ground Foyer Desk", is_crisis=False, languages="English, Hindi, Telugu", department_code="ADMIN", interim_options="[]"),
+            "support_navigator": SupportService(slug="support_navigator", name="Student Support Navigator", who_it_is_for="When you aren't sure which office handles your concern — a real person helps you sort it out once.", how_to_access="Open /support-navigator and choose In-app chat, Callback, or Walk-in desk.", hours="Mon–Sat · 9:00 AM – 6:00 PM", typical_wait_days=1, current_wait_days=1, referral_needed=False, contact_channel="Ext. 1010 · navigator@campusbridge.edu (Demo)", location="Admin Block Ground Foyer Desk (Demo)", is_crisis=False, languages="English, Hindi, Telugu", department_code="STUDENT_SUPPORT", interim_options="[]"),
         }
         db.add_all(svcs.values())
         db.flush()
@@ -545,13 +548,18 @@ def seed_database(force_reset: bool = False):
             Vote(user_id=ananya.id, target_type="comment", target_id=c3.id),
         ])
 
-        # 11. Wellbeing Appointments (Counselling slots only; Medical is walk-in duty roster)
+        # 11. Wellbeing Appointments (Counselling slots including 2 bring-a-friend + 4 Navigator slots)
         appt_rohan = Appointment(service_type="counselling", staff_id=dr_meera.id, student_id=rohan.id, mode="online", slot_date="2026-12-11", slot_time="04:00 PM – 04:45 PM", location_or_link="Private Tele-Room · meet.campusbridge.edu/care-demo", status="confirmed", confidential_topic="Exam anxiety & sleep routine", student_notes="Prefer online video call.")
         db.add_all([
-            Appointment(service_type="counselling", staff_id=dr_meera.id, mode="online", slot_date="2026-12-11", slot_time="10:30 AM – 11:15 AM", location_or_link="Private Tele-Room (Online)", status="available"),
-            Appointment(service_type="counselling", staff_id=dr_meera.id, mode="in_person", slot_date="2026-12-11", slot_time="02:00 PM – 02:45 PM", location_or_link="Wellness Block, Room W-102", status="available"),
-            Appointment(service_type="counselling", staff_id=dr_meera.id, mode="online", slot_date="2026-12-12", slot_time="11:30 AM – 12:15 PM", location_or_link="Private Tele-Room (Online)", status="available"),
-            Appointment(service_type="counselling", staff_id=dr_meera.id, mode="in_person", slot_date="2026-12-12", slot_time="04:00 PM – 04:45 PM", location_or_link="Wellness Block, Room W-102", status="available"),
+            Appointment(service_type="counselling", staff_id=dr_meera.id, mode="online", can_bring_friend=False, slot_kind="counselling", slot_date="2026-12-11", slot_time="10:30 AM – 11:15 AM", location_or_link="Private Tele-Room (Online)", status="available"),
+            Appointment(service_type="counselling", staff_id=dr_meera.id, mode="in_person", can_bring_friend=True, slot_kind="counselling", slot_date="2026-12-12", slot_time="02:00 PM – 02:45 PM", location_or_link="Wellness Block, Room W-102 (You can bring a friend)", status="available"),
+            Appointment(service_type="counselling", staff_id=dr_meera.id, mode="online", can_bring_friend=False, slot_kind="counselling", slot_date="2026-12-12", slot_time="11:30 AM – 12:15 PM", location_or_link="Private Tele-Room (Online)", status="available"),
+            Appointment(service_type="counselling", staff_id=dr_meera.id, mode="in_person", can_bring_friend=True, slot_kind="counselling", slot_date="2026-12-13", slot_time="04:00 PM – 04:45 PM", location_or_link="Wellness Block, Room W-102 (Drop-in · You can bring a friend)", status="available"),
+            # 4 Student Support Navigator slots for today & tomorrow
+            Appointment(service_type="navigator", staff_id=navigator_staff.id, mode="chat", slot_kind="navigator", slot_date="Today (2026-12-12)", slot_time="02:30 PM – 03:00 PM", location_or_link="In-app Navigator Chat", status="available"),
+            Appointment(service_type="navigator", staff_id=navigator_staff.id, mode="callback", slot_kind="navigator", slot_date="Today (2026-12-12)", slot_time="04:30 PM – 05:00 PM", location_or_link="Phone Callback (Demo Ext. 1010)", status="available"),
+            Appointment(service_type="navigator", staff_id=navigator_staff.id, mode="walkin", slot_kind="navigator", slot_date="Tomorrow (2026-12-13)", slot_time="10:30 AM – 11:00 AM", location_or_link="Admin Block Ground Foyer Desk", status="available"),
+            Appointment(service_type="navigator", staff_id=navigator_staff.id, mode="chat", slot_kind="navigator", slot_date="Tomorrow (2026-12-13)", slot_time="03:00 PM – 03:30 PM", location_or_link="In-app Navigator Chat", status="available"),
             appt_rohan,
         ])
         db.flush()
