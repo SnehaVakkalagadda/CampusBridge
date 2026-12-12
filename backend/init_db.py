@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 import argparse
 from app.seed import seed_database
 
