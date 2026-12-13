@@ -51,6 +51,8 @@ function AppRoutes() {
     user.role === 'admin' ||
     (user.role === 'staff' &&
       !['ACCOUNTS', 'ANTI_RAGGING', 'STUDENT_SUPPORT'].includes(user.department_code));
+  const canViewResources = isStudentOrMentor || canManageMaterials;
+  const canViewEvents = isStudentOrMentor || canManageEvents;
   const canViewInsights = user.role === 'admin';
   const canViewTriageBench =
     user.role === 'admin' || (user.role === 'counsellor' && Boolean(user.is_lead_counsellor));
@@ -69,7 +71,7 @@ function AppRoutes() {
                 <Route path="/support-navigator" element={isStudentOrMentor ? <SupportNavigatorPage /> : <Navigate to="/" replace />} />
                 <Route path="/assistant" element={isStudentOrMentor ? <AssistantPage /> : <Navigate to="/" replace />} />
                 <Route path="/ask-privately" element={isStudentOrMentor ? <AskPrivatelyPage /> : <Navigate to="/" replace />} />
-                <Route path="/resources" element={canManageMaterials ? <ResourcesPage /> : <Navigate to="/" replace />} />
+                <Route path="/resources" element={canViewResources ? <ResourcesPage /> : <Navigate to="/" replace />} />
                 <Route path="/accounts-desk" element={isAccountsOrAdmin ? <AccountsCircularsPage /> : <Navigate to="/" replace />} />
                 <Route path="/community" element={isStudentOrMentor ? <CommunityPage /> : <Navigate to="/" replace />} />
                 <Route
@@ -77,7 +79,7 @@ function AppRoutes() {
                   element={isStudentOrMentor || user.role === 'counsellor' ? <WellbeingPage /> : <Navigate to="/" replace />}
                 />
                 <Route path="/campus-map" element={<CampusMapPage />} />
-                <Route path="/events" element={canManageEvents ? <EventsPage /> : <Navigate to="/" replace />} />
+                <Route path="/events" element={canViewEvents ? <EventsPage /> : <Navigate to="/" replace />} />
                 <Route path="/experiences" element={isStudentOrMentor ? <ExperiencesPage /> : <Navigate to="/" replace />} />
                 <Route path="/staff-dashboard" element={isStaffOps ? <StaffDashboardPage /> : <Navigate to="/" replace />} />
                 <Route path="/admin-analytics" element={canViewInsights ? <AdminAnalyticsPage /> : <Navigate to="/" replace />} />
