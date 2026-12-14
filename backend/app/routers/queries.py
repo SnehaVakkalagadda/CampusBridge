@@ -64,6 +64,22 @@ def compute_first_contact_promise(priority: str, is_clinical_or_urgent: bool, no
     return candidate, label
 
 
+def generate_unique_ticket_code(db: Session, year: int = 2026) -> str:
+    """Return the next unused CB-<year>-<seq> ticket code without colliding on gaps or deletions."""
+    prefix = f"CB-{year}-"
+    existing_codes = [c[0] for c in db.query(Query.ticket_code).all() if c[0]]
+    max_seq = 100
+    for code in existing_codes:
+        if code.startswith(prefix):
+            tail = code[len(prefix):]
+            if tail.isdigit():
+                max_seq = max(max_seq, int(tail))
+    seq = max(max_seq + 1, db.query(Query).count() + 101)
+    while db.query(Query.id).filter(Query.ticket_code == f"{prefix}{seq}").first():
+        seq += 1
+    return f"{prefix}{seq}"
+
+
 def _student_status_label(q: Query) -> str:
     has_official_reply = any(r.is_official for r in (q.responses or []))
     if q.status == "resolved" or q.first_contact_at is not None and (
@@ -543,8 +559,7 @@ def create_query(
     promise_dt, promise_label = compute_first_contact_promise(priority, is_clinical)
     sla_hours = 4 if (priority == "Urgent" or risk["level"] == "imminent") else SLA_HOURS_BY_PRIORITY.get(priority, 24)
 
-    count = db.query(Query).count() + 101
-    ticket_code = f"CB-{2026}-{count}"
+    ticket_code = generate_unique_ticket_code(db)
     per_ticket_alias = generate_ticket_alias()
     is_sensitive = bool(category and category.is_sensitive) or detected_slug in SENSITIVE_CATEGORIES
 

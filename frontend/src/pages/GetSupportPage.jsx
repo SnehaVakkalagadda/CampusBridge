@@ -159,14 +159,24 @@ export default function GetSupportPage() {
         triage?.routes?.find((r) => r.service_id === selectedPrimaryId)?.reason_plain ||
         (primarySvc ? `Matched to ${primarySvc.name}` : 'Guided student support');
 
+      const trimmedMessage = message.trim();
+      const trimmedSummary = editableSummary.trim();
+      const safeDescription =
+        trimmedMessage.length >= 2
+          ? trimmedMessage
+          : trimmedSummary || 'Requested support via Get Support.';
+      const safeTitle = urgentCallback
+        ? 'Immediate wellbeing callback requested'
+        : safeDescription.slice(0, 120) || 'Support request';
+
       const created = await api.createQuery({
-        title: urgentCallback
-          ? 'Immediate wellbeing callback requested'
-          : (message.trim().slice(0, 120) || 'Support request'),
-        description: message.trim() || 'Requested immediate wellbeing callback.',
+        title: safeTitle,
+        description: urgentCallback
+          ? (trimmedMessage || 'Requested immediate wellbeing callback.')
+          : safeDescription,
         approved_summary: urgentCallback
           ? 'Urgent wellbeing check-in requested. Student asked for a callback today.'
-          : editableSummary.trim(),
+          : trimmedSummary,
         contact_preference: urgentCallback ? 'phone_callback' : contactPref,
         shared_service_ids: sharedServiceIds,
         primary_service_id: selectedPrimaryId,
@@ -836,7 +846,9 @@ export default function GetSupportPage() {
                       }}
                       className="input-field max-w-md"
                     >
-                      {supportMap.map((s) => (
+                      {supportMap
+                        .filter((s) => s.slug !== 'medical_centre')
+                        .map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.name} ({s.hours})
                         </option>
@@ -1134,7 +1146,9 @@ export default function GetSupportPage() {
                       className="input-field py-1 text-xs w-auto"
                     >
                       <option value="">Switch route...</option>
-                      {supportMap.map((s) => (
+                      {supportMap
+                        .filter((s) => s.slug !== 'medical_centre')
+                        .map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.name}
                         </option>

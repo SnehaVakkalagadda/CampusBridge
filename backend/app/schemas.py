@@ -22,8 +22,8 @@ class RegisterRequest(BaseModel):
 
 
 class QueryCreateRequest(BaseModel):
-    title: str = Field(min_length=4, max_length=200)
-    description: str = Field(min_length=8)
+    title: str = Field(min_length=2, max_length=200)
+    description: str = Field(min_length=2)
     category_slug: Optional[str] = None
     is_anonymous: bool = False
     priority: Optional[str] = None

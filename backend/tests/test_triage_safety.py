@@ -839,3 +839,32 @@ def test_dean_panel_exact_cohort_targets(client: TestClient):
     assert loop["to_office"] == "Exam Cell"
     assert loop["count"] == 9
     assert loop["suppressed"] is False
+
+
+def test_short_message_get_support_handoff_and_unique_ticket_code(client: TestClient):
+    seed_database(force_reset=True)
+    priya = _demo_token(client, "student")
+    triage = client.post(
+        "/api/assistant/triage-v2",
+        json={"message": "fees?", "language": "auto", "branch": "CSE", "year": 2},
+        headers=_auth_headers(priya),
+    )
+    assert triage.status_code == 200
+    tr = triage.json()
+    res = client.post(
+        "/api/queries",
+        json={
+            "title": "fees?",
+            "description": "fees?",
+            "approved_summary": tr["summary_for_student"],
+            "contact_preference": "portal",
+            "shared_service_ids": [r["service_id"] for r in tr["routes"]],
+            "primary_service_id": tr["routes"][0]["service_id"],
+            "secondary_service_id": None,
+            "route_reason": tr["routes"][0]["reason_plain"],
+            "is_anonymous": False,
+        },
+        headers=_auth_headers(priya),
+    )
+    assert res.status_code == 200
+    assert res.json()["ticket_code"] == "CB-2026-146"

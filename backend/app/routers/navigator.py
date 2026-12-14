@@ -25,6 +25,7 @@ from .queries import (
     _serialize_query,
     compute_first_contact_promise,
     generate_ticket_alias,
+    generate_unique_ticket_code,
 )
 
 router = APIRouter(prefix="/api/navigator", tags=["Student Support Navigator"])
@@ -151,8 +152,7 @@ def create_navigator_request(
         request_kind = "navigator"
         triage_level = 3
 
-    count = db.query(Query).count() + 101
-    ticket_code = f"CB-{2026}-{count}"
+    ticket_code = generate_unique_ticket_code(db)
     description = note or approved_summary
 
     new_query = Query(
@@ -304,8 +304,7 @@ def route_navigator_request_to_service(
 
     is_clinical = target_cat_slug in ("mental_health", "safety_conduct") or src.risk_flag
     promise_dt, promise_label = compute_first_contact_promise(src.priority, is_clinical)
-    count = db.query(Query).count() + 101
-    new_code = f"CB-{2026}-{count}"
+    new_code = generate_unique_ticket_code(db)
 
     routed_reason = (payload.reason or "").strip() or f"Routed by Student Support Navigator to {svc.name}."
     downstream = Query(

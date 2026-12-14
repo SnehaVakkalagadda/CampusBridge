@@ -31,7 +31,11 @@ async function request(path, options = {}) {
     let message = `Request failed (${res.status})`;
     try {
       const data = await res.json();
-      if (data?.detail) message = data.detail;
+      if (Array.isArray(data?.detail)) {
+        message = data.detail.map((d) => d?.msg || String(d)).join('; ');
+      } else if (typeof data?.detail === 'string' && data.detail) {
+        message = data.detail;
+      }
     } catch {
       // ignore json parse errors
     }

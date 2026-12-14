@@ -27,6 +27,7 @@ from .queries import (
     _serialize_query,
     compute_first_contact_promise,
     generate_ticket_alias,
+    generate_unique_ticket_code,
 )
 
 router = APIRouter(prefix="/api/helper", tags=["Worried About Someone Else (Helper Flow)"])
@@ -235,8 +236,7 @@ def create_helper_consult(
         summary = f"{summary} Helper note (de-identified): {masked_note}"
 
     promise_dt, promise_label = compute_first_contact_promise(priority, True)
-    count = db.query(Query).count() + 101
-    ticket_code = f"CB-{2026}-{count}"
+    ticket_code = generate_unique_ticket_code(db)
 
     new_query = Query(
         ticket_code=ticket_code,
