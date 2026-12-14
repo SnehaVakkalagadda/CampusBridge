@@ -431,7 +431,7 @@ def seed_database(force_reset: bool = False):
             category_id=cats["administration"].id,
             routed_department_id=depts["ADMIN"].id,
             assigned_to_id=dean_admin.id,
-            primary_service_id=svcs["support_navigator"].id,
+            primary_service_id=None,
             title="Duplicate ID card request stuck for over 36 hours",
             description="I lost my ID card near the library and submitted my receipt copy, but haven't received a pickup date yet.",
             approved_summary="Student lost ID card near library, submitted fee receipt, and needs pickup confirmation.",
@@ -594,39 +594,170 @@ def seed_database(force_reset: bool = False):
         db.add(q11_arjun)
         db.flush()
 
-        # Seed 5 historical missed-promise cases for Exam Cell / Admin so Dean "Where students get stuck"
-        # demonstrates both >= 5 unsuppressed office metrics and < 5 suppressed office metrics cleanly
-        for idx in range(5):
-            missed_q = Query(
+        # Seed 34 additional 30-day cohort requests (total 45 requests over 30 days)
+        # Window 1 (Batch A): 22 answered on-time this week -> with q1,q2,q5 = 25 on-time + 5 missed = 30 answered (~6h median, 83% within promise)
+        batch_a_specs = [
+            ("scholarship_cell", "scholarships", "ACCOUNTS", accounts_off.id),
+            ("accounts_fees", "fees", "ACCOUNTS", accounts_off.id),
+            ("academic_advisor", "academics", "CSE", prof_sharma.id),
+            ("hostel_office", "hostel", "HOSTEL", warden.id),
+            ("counselling_centre", "mental_health", "WELLBEING", dr_meera.id),
+            ("support_navigator", "navigator", "STUDENT_SUPPORT", navigator_staff.id),
+        ]
+        # Half replies at 4-6h, half at 6-8h so 7d median is ~6.0h
+        reply_hours_a = [4, 4, 4, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8]
+        for idx in range(22):
+            svc_slug, cat_slug, dept_code, handler_id = batch_a_specs[idx % len(batch_a_specs)]
+            created_dt = now - timedelta(days=(idx % 6) + 1, hours=(idx % 5) + 8)
+            reply_hrs = reply_hours_a[idx]
+            # First 6 items in Batch A are multi-transferred attendance condonation loops (redirect_count=4 -> 24)
+            is_loop_multi = idx < 6
+            redir_cnt = 4 if is_loop_multi else 1
+            if is_loop_multi:
+                svc_slug, cat_slug, dept_code, handler_id = ("exam_cell", "administration", "ADMIN", dean_admin.id)
+
+            q_a = Query(
                 ticket_code=f"CB-2026-{112 + idx}",
-                student_id=rohan.id if idx % 2 == 0 else arjun.id,
-                category_id=cats["administration"].id,
-                routed_department_id=depts["ADMIN"].id,
-                assigned_to_id=dean_admin.id,
-                primary_service_id=svcs["exam_cell"].id,
-                title=f"Hall ticket / condonation clearance check #{idx + 1}",
-                description="Checking hall ticket & exam form approval status.",
-                approved_summary="Student requested exam form / hall ticket verification.",
-                first_contact_promise_at=now - timedelta(hours=10 + idx),
-                first_contact_promise_label="Yesterday, 5:00 PM",
+                student_id=arjun.id if idx % 3 == 0 else (rohan.id if idx % 3 == 1 else priya.id),
+                category_id=cats[cat_slug].id,
+                routed_department_id=depts[dept_code].id,
+                assigned_to_id=handler_id,
+                primary_service_id=svcs[svc_slug].id,
+                title=f"{svcs[svc_slug].name} support request #{idx + 1}",
+                description="Student submitted support request via guided CampusBridge flow.",
+                approved_summary="Student requested clear action and next step without repeating their story.",
+                first_contact_promise_at=created_dt + timedelta(hours=24),
+                first_contact_promise_label="Within 1 working day",
+                triage_level=4 if cat_slug == "mental_health" else 3,
+                priority="High" if cat_slug == "mental_health" else "Normal",
+                status="resolved",
+                is_anonymous=False,
+                redirect_count=redir_cnt,
+                sla_hours=24,
+                created_at=created_dt,
+                updated_at=created_dt + timedelta(hours=reply_hrs),
+            )
+            db.add(q_a)
+            db.flush()
+            if is_loop_multi:
+                db.add(
+                    QueryResponse(
+                        query_id=q_a.id,
+                        responder_id=prof_sharma.id,
+                        message="Passed from Academic Advisor / HOD to Exam Cell. You don't need to explain again.",
+                        is_official=True,
+                        attachment_label="Transfer #1",
+                        created_at=created_dt + timedelta(hours=1),
+                    )
+                )
+            db.add(
+                QueryResponse(
+                    query_id=q_a.id,
+                    responder_id=handler_id,
+                    message="Reviewed and resolved with clear confirmation for student.",
+                    is_official=True,
+                    created_at=created_dt + timedelta(hours=reply_hrs),
+                )
+            )
+
+        # Window 1 (Batch B): 5 missed-promise answered requests this week (2 Exam Cell, 2 Registrar, 1 Hostel)
+        batch_b_specs = [
+            ("exam_cell", "administration", "ADMIN", dean_admin.id, 8),
+            ("exam_cell", "administration", "ADMIN", dean_admin.id, 9),
+            (None, "administration", "ADMIN", dean_admin.id, 8),
+            (None, "administration", "ADMIN", dean_admin.id, 9),
+            ("hostel_office", "hostel", "HOSTEL", warden.id, 10),
+        ]
+        for idx, (svc_slug, cat_slug, dept_code, handler_id, reply_hrs) in enumerate(batch_b_specs):
+            created_dt = now - timedelta(days=2 + (idx % 3), hours=10)
+            q_b = Query(
+                ticket_code=f"CB-2026-{134 + idx}",
+                student_id=rohan.id if idx % 2 == 0 else ananya.id,
+                category_id=cats[cat_slug].id,
+                routed_department_id=depts[dept_code].id,
+                assigned_to_id=handler_id,
+                primary_service_id=svcs[svc_slug].id if svc_slug else None,
+                title=f"Delayed desk response follow-up #{idx + 1}",
+                description="Student followed up after missing first-contact window.",
+                approved_summary="Student followed up after missing initial response window.",
+                first_contact_promise_at=created_dt + timedelta(hours=4),
+                first_contact_promise_label="Within 4 hours",
                 triage_level=3,
                 priority="Normal",
-                status="resolved" if idx < 4 else "assigned",
+                status="resolved",
                 is_anonymous=False,
-                redirect_count=1 if idx == 0 else 0,
+                redirect_count=1,
                 sla_hours=24,
-                created_at=now - timedelta(days=3, hours=idx),
-                updated_at=now - timedelta(days=2),
+                created_at=created_dt,
+                updated_at=created_dt + timedelta(hours=reply_hrs),
             )
-            db.add(missed_q)
+            db.add(q_b)
             db.flush()
             db.add(
                 QueryResponse(
-                    query_id=missed_q.id,
-                    responder_id=dean_admin.id,
-                    message="Reviewed late — hall ticket cleared at Exam Cell.",
+                    query_id=q_b.id,
+                    responder_id=handler_id,
+                    message="Reviewed after initial window — resolution update posted.",
                     is_official=True,
-                    created_at=now - timedelta(hours=4),  # after promise_at
+                    created_at=created_dt + timedelta(hours=reply_hrs),
+                )
+            )
+
+        # Window 2 (Batch C): 7 older requests (days 10-26) -> brings total 30d to 45, Exam Cell missed=6, Registrar missed=5, Hostel missed=2
+        # First 2 items also have redirect_count=4 (total multi-transfer >1x = 6 + 2 = 8 requests = 18%)
+        # & remaining 5 items have 1 redirect each -> total redirects = 32 + 16 + 5 + 1(q11) + 5(Batch B) = 59 -> 59/45 = 1.3 avg!
+        batch_c_specs = [
+            ("exam_cell", "administration", "ADMIN", dean_admin.id, 4, True),
+            ("exam_cell", "administration", "ADMIN", dean_admin.id, 4, True),
+            ("exam_cell", "administration", "ADMIN", dean_admin.id, 1, False),
+            ("exam_cell", "administration", "ADMIN", dean_admin.id, 1, False),
+            (None, "administration", "ADMIN", dean_admin.id, 1, False),
+            (None, "administration", "ADMIN", dean_admin.id, 1, False),
+            ("hostel_office", "hostel", "HOSTEL", warden.id, 1, False),
+        ]
+        for idx, (svc_slug, cat_slug, dept_code, handler_id, redir_cnt, add_loop) in enumerate(batch_c_specs):
+            created_dt = now - timedelta(days=11 + idx * 2, hours=4)
+            q_c = Query(
+                ticket_code=f"CB-2026-{139 + idx}",
+                student_id=arjun.id if idx < 2 else priya.id,
+                category_id=cats[cat_slug].id,
+                routed_department_id=depts[dept_code].id,
+                assigned_to_id=handler_id,
+                primary_service_id=svcs[svc_slug].id if svc_slug else None,
+                title=f"Prior month escalation / condonation record #{idx + 1}",
+                description="Student case reviewed past initial deadline.",
+                approved_summary="Student case reviewed past initial deadline.",
+                first_contact_promise_at=created_dt + timedelta(hours=4),
+                first_contact_promise_label="Within 4 hours",
+                triage_level=3,
+                priority="Normal",
+                status="resolved",
+                is_anonymous=False,
+                redirect_count=redir_cnt,
+                sla_hours=24,
+                created_at=created_dt,
+                updated_at=created_dt + timedelta(hours=14),
+            )
+            db.add(q_c)
+            db.flush()
+            if add_loop:
+                db.add(
+                    QueryResponse(
+                        query_id=q_c.id,
+                        responder_id=prof_sharma.id,
+                        message="Passed from Academic Advisor / HOD to Exam Cell. You don't need to explain again.",
+                        is_official=True,
+                        attachment_label="Transfer #1",
+                        created_at=created_dt + timedelta(hours=2),
+                    )
+                )
+            db.add(
+                QueryResponse(
+                    query_id=q_c.id,
+                    responder_id=handler_id,
+                    message="Reviewed past initial promise window — final decision issued.",
+                    is_official=True,
+                    created_at=created_dt + timedelta(hours=14),
                 )
             )
 
@@ -642,9 +773,9 @@ def seed_database(force_reset: bool = False):
         )
 
         db.add_all([
-            QueryResponse(query_id=q1.id, responder_id=accounts_off.id, message="We have flagged your anonymous ledger ID for batch-4 reconciliation. No late fine will be charged while state ePass verification is active.", is_official=True, attachment_label="Accounts Late-Fee Exemption Note"),
-            QueryResponse(query_id=q2.id, responder_id=dean_admin.id, message="Your Bonafide Certificate is ready for pickup at Admin Block ADM-101 between 10 AM and 4 PM. Please bring your college ID card.", is_official=True),
-            QueryResponse(query_id=q5.id, responder_id=dr_meera.id, message="Thank you for reaching out safely. Everything here stays strictly between us. I've opened an extra private tele-slot tomorrow at 4:00 PM if you'd like to talk, or we can keep chatting here first.", is_official=True),
+            QueryResponse(query_id=q1.id, responder_id=accounts_off.id, message="We have flagged your anonymous ledger ID for batch-4 reconciliation. No late fine will be charged while state ePass verification is active.", is_official=True, attachment_label="Accounts Late-Fee Exemption Note", created_at=q1.created_at + timedelta(hours=5)),
+            QueryResponse(query_id=q2.id, responder_id=dean_admin.id, message="Your Bonafide Certificate is ready for pickup at Admin Block ADM-101 between 10 AM and 4 PM. Please bring your college ID card.", is_official=True, created_at=q2.created_at + timedelta(hours=6)),
+            QueryResponse(query_id=q5.id, responder_id=dr_meera.id, message="Thank you for reaching out safely. Everything here stays strictly between us. I've opened an extra private tele-slot tomorrow at 4:00 PM if you'd like to talk, or we can keep chatting here first.", is_official=True, created_at=q5.created_at + timedelta(hours=3)),
         ])
 
         # Feedback on resolved q2 + sample anonymous experiences

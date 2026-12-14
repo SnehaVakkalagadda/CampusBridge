@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timedelta
 from statistics import median
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
@@ -44,16 +45,28 @@ def list_support_map(db: Session = Depends(get_db)):
 def get_support_map_weekly_stats(db: Session = Depends(get_db)):
     """
     Computes 'This week (demo data)' operational transparency strip from database records:
-    requests answered, median first reply time (hours), and % answered within promise.
+    counts only requests created in the last 7 days, excluding crisis/imminent cases and helper consults.
     """
-    queries = db.query(Query).options(joinedload(Query.responses)).all()
+    cutoff = datetime.utcnow() - timedelta(days=7)
+    queries = (
+        db.query(Query)
+        .options(joinedload(Query.responses))
+        .filter(
+            Query.created_at >= cutoff,
+            Query.risk_level != "imminent",
+            Query.request_kind != "third_party_consult",
+        )
+        .all()
+    )
     answered_hours = []
     within_promise = 0
 
     for q in queries:
         official_replies = [
             r for r in (q.responses or [])
-            if r.is_official and (r.attachment_label or "") != "3-Day Check-In"
+            if r.is_official
+            and (r.attachment_label or "") != "3-Day Check-In"
+            and not (r.attachment_label or "").startswith("Transfer #")
         ]
         if official_replies:
             first_reply = min(official_replies, key=lambda r: r.created_at)
@@ -74,6 +87,7 @@ def get_support_map_weekly_stats(db: Session = Depends(get_db)):
     promise_pct = round((within_promise / count_answered) * 100) if count_answered else 0
     return {
         "label": "This week (demo data)",
+        "window_days": 7,
         "requests_answered": count_answered,
         "median_first_reply_hours": med_hours,
         "within_promise_pct": promise_pct,

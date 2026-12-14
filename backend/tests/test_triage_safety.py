@@ -721,15 +721,121 @@ def test_arjun_persona_triage_and_transfer_with_history(client: TestClient):
         for r in x_data["responses"]
     )
 
-    # Dean panel "Where students get stuck" computes metrics & suppresses counts < 5
+    # Dean panel "Where students get stuck" computes metrics, handoff loop & suppresses counts < 5
     analytics = client.get("/api/admin/analytics", headers=_auth_headers(dean)).json()
     stuck = analytics["stuck_metrics"]
     assert stuck["avg_redirect_count"] is not None
-    assert stuck["multi_transfer_suppressed"] is True
-    assert stuck["multi_transfer_count"] is None
-    assert len(stuck["top_missed_offices"]) >= 1
-    # Exam Cell has >= 5 missed promises (unsuppressed), while any office < 5 is suppressed
+    assert 0.8 <= stuck["avg_redirect_count"] <= 1.5
+    assert stuck["multi_transfer_suppressed"] is False
+    assert stuck["multi_transfer_count"] == 8
+    assert 10 <= stuck["multi_transfer_share_pct"] <= 25
+    assert stuck["most_common_handoff_loop"] is not None
+    assert stuck["most_common_handoff_loop"]["from_office"] == "Academic Advisor / HOD"
+    assert stuck["most_common_handoff_loop"]["to_office"] == "Exam Cell"
+    assert stuck["most_common_handoff_loop"]["count"] >= 5
+    assert stuck["most_common_handoff_loop"]["suppressed"] is False
+
+    offices_by_name = {o["office_name"]: o for o in stuck["top_missed_offices"]}
+    assert offices_by_name["Exam Cell"]["missed_count"] >= 6
+    assert offices_by_name["General Administration & Registrar"]["missed_count"] >= 5
     for off in stuck["top_missed_offices"]:
         if off["suppressed"]:
             assert off["missed_count"] is None
             assert "< 5" in off["display_count"]
+
+
+def test_safety_net_line_component_and_wiring():
+    frontend_dir = BACKEND_DIR.parent / "frontend" / "src"
+    comp = (frontend_dir / "components" / "SafetyNetLine.jsx").read_text(encoding="utf-8")
+    assert "Not safe right now? Call Tele-MANAS 14416 (24/7, free)" in comp
+    assert "tel:14416" in comp
+    assert "aria-label" in comp
+
+    for rel in [
+        "pages/GetSupportPage.jsx",
+        "pages/AssistantPage.jsx",
+        "pages/SupportNavigatorPage.jsx",
+        "components/HelperFlow.jsx",
+    ]:
+        txt = (frontend_dir / rel).read_text(encoding="utf-8")
+        assert "SafetyNetLine" in txt, f"Expected SafetyNetLine in {rel}"
+
+
+def test_trust_strip_7_day_window_and_excludes_crisis_and_helper(client: TestClient):
+    # Reset DB cleanly so counts aren't affected by earlier tests
+    seed_database(force_reset=True)
+    stats = client.get("/api/support-map/stats").json()
+    assert stats["label"] == "This week (demo data)"
+    assert stats["window_days"] == 7
+    assert stats["requests_answered"] == 30
+    assert 5.0 <= stats["median_first_reply_hours"] <= 7.0
+    assert 80 <= stats["within_promise_pct"] <= 85
+
+    stu = _demo_token(client, "student")
+    counsellor = _demo_token(client, "counsellor")
+
+    # 1. Answered crisis (imminent) ticket must NOT be counted in Trust Strip
+    crisis_q = client.post(
+        "/api/queries",
+        json={"title": "Need urgent help", "description": "I want to end my life"},
+        headers=_auth_headers(stu),
+    ).json()
+    client.post(
+        f"/api/queries/{crisis_q['id']}/responses",
+        json={"message": "Calling you immediately."},
+        headers=_auth_headers(counsellor),
+    )
+
+    # 2. Answered third_party_consult helper request must NOT be counted in Trust Strip
+    helper_res = client.post(
+        "/api/helper/consult",
+        json={"noticed": ["withdrawn"], "note_masked": "peer seems withdrawn", "urgent": False},
+        headers=_auth_headers(stu),
+    ).json()["query"]
+    client.post(
+        f"/api/queries/{helper_res['id']}/responses",
+        json={"message": "Here are tips to support them."},
+        headers=_auth_headers(counsellor),
+    )
+
+    stats_after_excluded = client.get("/api/support-map/stats").json()
+    assert stats_after_excluded["requests_answered"] == 30
+
+    # 3. Answered normal request created today DOES increment Trust Strip count
+    norm_q = client.post(
+        "/api/queries",
+        json={"title": "Syllabus copy question", "description": "Need R26 syllabus copy", "category_slug": "academics"},
+        headers=_auth_headers(stu),
+    ).json()
+    staff = _demo_token(client, "staff")
+    client.post(
+        f"/api/queries/{norm_q['id']}/responses",
+        json={"message": "Uploaded in Resources."},
+        headers=_auth_headers(staff),
+    )
+    stats_after_normal = client.get("/api/support-map/stats").json()
+    assert stats_after_normal["requests_answered"] == 31
+
+
+def test_dean_panel_exact_cohort_targets(client: TestClient):
+    seed_database(force_reset=True)
+    dean = _demo_token(client, "admin")
+    stuck = client.get("/api/admin/analytics", headers=_auth_headers(dean)).json()["stuck_metrics"]
+    assert stuck["avg_redirect_count"] == 1.3
+    assert stuck["multi_transfer_count"] == 8
+    assert stuck["multi_transfer_share_pct"] == 18
+    assert stuck["multi_transfer_suppressed"] is False
+
+    offices = stuck["top_missed_offices"]
+    assert len(offices) == 3
+    assert offices[0]["office_name"] == "Exam Cell" and offices[0]["missed_count"] == 6
+    assert offices[1]["office_name"] == "General Administration & Registrar" and offices[1]["missed_count"] == 5
+    assert offices[2]["office_name"] == "Hostel Office" and offices[2]["suppressed"] is True
+    assert offices[2]["missed_count"] is None
+    assert "< 5" in offices[2]["display_count"]
+
+    loop = stuck["most_common_handoff_loop"]
+    assert loop["from_office"] == "Academic Advisor / HOD"
+    assert loop["to_office"] == "Exam Cell"
+    assert loop["count"] == 9
+    assert loop["suppressed"] is False

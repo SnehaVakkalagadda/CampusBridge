@@ -280,7 +280,7 @@ export default function AdminAnalyticsPage() {
                 Where students get stuck
               </h2>
               <p className="text-xs text-slate-600">
-                Tracks handoff loops and missed first-contact promises. Any count under 5 is suppressed for student privacy.
+                {data.stuck_metrics.label || 'Last 30 days (demo data)'} · Most requests are answered on time, while misses and loops cluster in a few offices. Any count under 5 is suppressed for student privacy.
               </p>
             </div>
           </div>
@@ -303,15 +303,24 @@ export default function AdminAnalyticsPage() {
               <div className="mt-1 text-2xl font-extrabold text-amber-800">
                 {data.stuck_metrics.multi_transfer_suppressed
                   ? '< 5 (suppressed)'
-                  : `${data.stuck_metrics.multi_transfer_share_pct}%`}
+                  : `${data.stuck_metrics.multi_transfer_count} (${data.stuck_metrics.multi_transfer_share_pct}%)`}
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5">
                 {data.stuck_metrics.multi_transfer_suppressed
                   ? 'Count under 5 suppressed'
-                  : `${data.stuck_metrics.multi_transfer_count} request(s) transferred >1 time`}
+                  : 'Mostly attendance condonation bounced across offices'}
               </div>
             </div>
           </div>
+
+          {data.stuck_metrics.most_common_handoff_loop && (
+            <div className="rounded-xl border border-indigo-200 bg-white px-4 py-3 text-xs text-navy-900">
+              <span className="font-bold">Most common handoff loop:</span>{' '}
+              <span className="font-extrabold text-indigo-800">
+                {data.stuck_metrics.most_common_handoff_loop.display}
+              </span>
+            </div>
+          )}
 
           <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
             <div className="text-xs font-extrabold uppercase tracking-wider text-slate-600">

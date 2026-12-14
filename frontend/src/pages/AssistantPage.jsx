@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import QuickExitButton from '../components/QuickExitButton';
+import SafetyNetLine from '../components/SafetyNetLine';
 import { PriorityBadge, TriageLevelBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 
@@ -328,6 +329,8 @@ export default function AssistantPage() {
                           </button>
                         ))}
                       </div>
+
+                      <SafetyNetLine />
                     </div>
                   )}
                 </div>

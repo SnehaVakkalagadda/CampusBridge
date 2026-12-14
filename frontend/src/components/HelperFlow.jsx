@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { api } from '../api/client';
+import SafetyNetLine from './SafetyNetLine';
 import { useAuth } from '../context/AuthContext';
 
 const NOTICED_CHIPS = [
@@ -584,6 +585,8 @@ export default function HelperFlow({ onStartOwnSupport, onClose }) {
           </div>
         </div>
       )}
+
+      {!showUrgentPanel && <SafetyNetLine />}
     </div>
   );
 }

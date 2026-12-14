@@ -25,6 +25,7 @@ import {
 import { api } from '../api/client';
 import HelperFlow from '../components/HelperFlow';
 import QuickExitButton from '../components/QuickExitButton';
+import SafetyNetLine from '../components/SafetyNetLine';
 import { PriorityBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 
@@ -853,6 +854,8 @@ export default function GetSupportPage() {
                   </button>
                 </div>
               )}
+
+              <SafetyNetLine />
             </div>
           )}
         </div>
@@ -1011,6 +1014,7 @@ export default function GetSupportPage() {
               </div>
             )}
           </div>
+          <SafetyNetLine className="lg:col-span-12" />
         </div>
       )}
 
@@ -1250,6 +1254,7 @@ export default function GetSupportPage() {
               </div>
             )}
           </div>
+          <SafetyNetLine className="lg:col-span-12" />
         </div>
       )}
     </div>

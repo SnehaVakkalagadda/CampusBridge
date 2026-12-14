@@ -1,5 +1,6 @@
+import re
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
@@ -86,22 +87,34 @@ def get_analytics(
         if q.is_escalated and q.status != "resolved" and (not q.category or q.category.slug not in ("mental_health", "medical"))
     ]
 
-    # Dean Panel: "Where students get stuck" (suppress any count under 5)
-    total_q = len(queries)
-    avg_redirect = round(sum((q.redirect_count or 0) for q in queries) / total_q, 2) if total_q else 0.0
-    multi_transfer_raw = sum(1 for q in queries if (q.redirect_count or 0) > 1)
+    # Dean Panel: "Where students get stuck" (last 30 days, suppress any count under 5)
+    now = datetime.utcnow()
+    cutoff_30d = now - timedelta(days=30)
+    queries_30d = [q for q in queries if q.created_at >= cutoff_30d]
+    total_q = len(queries_30d)
+    avg_redirect = round(sum((q.redirect_count or 0) for q in queries_30d) / total_q, 1) if total_q else 0.0
+    multi_transfer_raw = sum(1 for q in queries_30d if (q.redirect_count or 0) > 1)
     multi_transfer_suppressed = multi_transfer_raw < 5
-    multi_transfer_share_pct = round((multi_transfer_raw / total_q) * 100, 1) if (total_q and not multi_transfer_suppressed) else None
+    multi_transfer_share_pct = round((multi_transfer_raw / total_q) * 100) if (total_q and not multi_transfer_suppressed) else None
 
     missed_by_office: Counter = Counter()
-    now = datetime.utcnow()
-    for q in queries:
+    loop_pairs: Counter = Counter()
+    loop_cases_seen: dict = {}
+
+    for q in queries_30d:
+        for r in (q.responses or []):
+            if (r.attachment_label or "").startswith("Transfer #"):
+                m = re.match(r"Passed from (.+?) to (.+?)\.", r.message or "")
+                if m:
+                    pair = (m.group(1).strip(), m.group(2).strip())
+                    loop_cases_seen.setdefault(pair, set()).add(q.id)
+
         if q.category and q.category.slug == "mental_health":
             continue
         office_name = (
             q.primary_service.name
             if q.primary_service
-            else (q.routed_department.name if q.routed_department else "General Administration")
+            else (q.routed_department.name if q.routed_department else "General Administration & Registrar")
         )
         official_replies = [
             r for r in (q.responses or [])
@@ -119,6 +132,21 @@ def get_analytics(
                 missed = True
         if missed:
             missed_by_office[office_name] += 1
+
+    for pair, qids in loop_cases_seen.items():
+        loop_pairs[pair] = len(qids)
+
+    most_common_loop = None
+    if loop_pairs:
+        top_pair, top_loop_count = loop_pairs.most_common(1)[0]
+        loop_suppressed = top_loop_count < 5
+        most_common_loop = {
+            "from_office": top_pair[0],
+            "to_office": top_pair[1],
+            "count": None if loop_suppressed else top_loop_count,
+            "suppressed": loop_suppressed,
+            "display": "< 5 cases (suppressed)" if loop_suppressed else f"{top_pair[0]} -> {top_pair[1]} ({top_loop_count} cases)",
+        }
 
     top_missed_offices = []
     for office_name, raw_cnt in missed_by_office.most_common(3):
@@ -145,12 +173,15 @@ def get_analytics(
             "reported_posts": sum(1 for p in posts if p.is_reported),
         },
         "stuck_metrics": {
+            "label": "Last 30 days (demo data)",
+            "window_days": 30,
             "total_suppressed": total_q < 5,
             "avg_redirect_count": None if total_q < 5 else avg_redirect,
             "multi_transfer_count": None if multi_transfer_suppressed else multi_transfer_raw,
             "multi_transfer_suppressed": multi_transfer_suppressed,
             "multi_transfer_share_pct": multi_transfer_share_pct,
             "top_missed_offices": top_missed_offices,
+            "most_common_handoff_loop": most_common_loop,
         },
         "escalated_tickets": escalated_list,
         "queries_by_category": [{"name": k, "count": v} for k, v in cat_counts.items()],
