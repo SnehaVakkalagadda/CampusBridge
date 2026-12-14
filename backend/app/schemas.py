@@ -238,3 +238,8 @@ class NavigatorRequestCreate(BaseModel):
 class NavigatorRouteToServiceRequest(BaseModel):
     service_id: int
     reason: Optional[str] = ""
+
+
+class QueryTransferRequest(BaseModel):
+    target_service_id: int
+    reason: Optional[str] = ""

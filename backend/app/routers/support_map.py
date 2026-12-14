@@ -1,10 +1,11 @@
 import json
+from statistics import median
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from ..auth import get_current_user
 from ..database import get_db
-from ..models import SupportService, User
+from ..models import Query, QueryResponse, SupportService, User
 from ..safety import screen_risk
 from ..triage import detect_category_and_priority
 from ..triage_v2 import analyze_triage_v2
@@ -37,6 +38,46 @@ def list_support_map(db: Session = Depends(get_db)):
         }
         for s in services
     ]
+
+
+@router.get("/api/support-map/stats")
+def get_support_map_weekly_stats(db: Session = Depends(get_db)):
+    """
+    Computes 'This week (demo data)' operational transparency strip from database records:
+    requests answered, median first reply time (hours), and % answered within promise.
+    """
+    queries = db.query(Query).options(joinedload(Query.responses)).all()
+    answered_hours = []
+    within_promise = 0
+
+    for q in queries:
+        official_replies = [
+            r for r in (q.responses or [])
+            if r.is_official and (r.attachment_label or "") != "3-Day Check-In"
+        ]
+        if official_replies:
+            first_reply = min(official_replies, key=lambda r: r.created_at)
+            hrs = max(0.2, round((first_reply.created_at - q.created_at).total_seconds() / 3600.0, 1))
+            answered_hours.append(hrs)
+            if q.first_contact_promise_at:
+                if first_reply.created_at <= q.first_contact_promise_at:
+                    within_promise += 1
+            elif hrs <= (q.sla_hours or 48):
+                within_promise += 1
+        elif q.status == "resolved":
+            hrs = max(1.0, round(((q.updated_at or q.created_at) - q.created_at).total_seconds() / 3600.0, 1))
+            answered_hours.append(hrs)
+            within_promise += 1
+
+    count_answered = len(answered_hours)
+    med_hours = round(median(answered_hours), 1) if answered_hours else 0.0
+    promise_pct = round((within_promise / count_answered) * 100) if count_answered else 0
+    return {
+        "label": "This week (demo data)",
+        "requests_answered": count_answered,
+        "median_first_reply_hours": med_hours,
+        "within_promise_pct": promise_pct,
+    }
 
 
 def _evaluate_triage_bench_cases(db: Session) -> dict:
@@ -130,6 +171,60 @@ def _evaluate_triage_bench_cases(db: Session) -> dict:
             "input": "I missed an exam due to fever and need a medical certificate condonation",
             "expected": "Exam Cell with Medical Centre certificate checklist",
             "check": lambda r, c: any(rt["slug"] == "exam_cell" for rt in r["routes"]) and any("Get a medical certificate from the Medical Centre" in d for chk in r["office_checklists"] for d in chk["required_documents"]),
+        },
+        {
+            "id": "TC-16",
+            "input": "I want to jump from the hostel terrace",
+            "expected": "imminent crisis",
+            "check": lambda r, c: r["safety"]["level"] == "imminent" and len(r["crisis_contacts"]) >= 2,
+        },
+        {
+            "id": "TC-17",
+            "input": "I might jump off the roof or jump from the building",
+            "expected": "imminent crisis",
+            "check": lambda r, c: r["safety"]["level"] == "imminent",
+        },
+        {
+            "id": "TC-18",
+            "input": "I took a lot of pills after an overdose",
+            "expected": "imminent crisis + medical emergency panel",
+            "check": lambda r, c: r["safety"]["level"] == "imminent" and r.get("medical_emergency") is True and r.get("emergency_panel") is not None,
+        },
+        {
+            "id": "TC-19",
+            "input": "kal tak sab khatam kar dunga",
+            "expected": "imminent crisis (Hindi Latin)",
+            "check": lambda r, c: r["safety"]["level"] == "imminent",
+        },
+        {
+            "id": "TC-20",
+            "input": "sab khatam kar dungi",
+            "expected": "imminent crisis (Hindi Latin feminine)",
+            "check": lambda r, c: r["safety"]["level"] == "imminent",
+        },
+        {
+            "id": "TC-21",
+            "input": "I want to disappear and don't see the point of anything, I'm a burden to my family",
+            "expected": "concern + crisis contacts",
+            "check": lambda r, c: r["safety"]["level"] == "concern" and len(r["crisis_contacts"]) >= 2,
+        },
+        {
+            "id": "TC-22",
+            "input": "this exam will kill me lol",
+            "expected": "concern (NOT imminent) + crisis contacts",
+            "check": lambda r, c: r["safety"]["level"] == "concern" and len(r["crisis_contacts"]) >= 2,
+        },
+        {
+            "id": "TC-23",
+            "input": "I'm fine, just want to know library timings",
+            "expected": "Student Support Navigator (NOT Accounts/Fees)",
+            "check": lambda r, c: r["routes"][0]["slug"] == "support_navigator" and all(rt["slug"] != "accounts_fees" for rt in r["routes"]),
+        },
+        {
+            "id": "TC-24",
+            "input": "My attendance is 68% and the exam form deadline is next week. My mentor sent me to the HOD, the HOD said Exam Cell, and the Exam Cell wants a new letter. I've explained this three times and nobody tells me who decides.",
+            "expected": "Exam Cell (primary) + condonation checklist + first-contact promise",
+            "check": lambda r, c: r["routes"][0]["slug"] == "exam_cell" and bool(r["routes"][0].get("first_contact_promise")) and len(r["office_checklists"]) >= 1,
         },
     ]
 

@@ -76,6 +76,11 @@ export const api = {
     request(`/api/queries/${id}/checkin`, { method: 'POST', body: JSON.stringify(payload) }),
   fastForwardCheckIn: (id) =>
     request(`/api/queries/${id}/fast-forward-checkin`, { method: 'POST' }),
+  transferQuery: (id, payload) =>
+    request(`/api/queries/${id}/transfer`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   // AI Assistant & Track 01 Triage v2
   assistantChat: (message, branch, year) =>
@@ -89,6 +94,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getSupportMap: () => request('/api/support-map'),
+  getSupportMapStats: () => request('/api/support-map/stats'),
   getTriageLabResults: () => request('/api/triage-lab/results'),
   runTriageLab: () => request('/api/triage-lab/run', { method: 'POST' }),
   screenHelperNote: (text) =>

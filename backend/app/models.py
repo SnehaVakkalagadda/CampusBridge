@@ -126,6 +126,7 @@ class Query(Base):
     secondary_service_id = Column(Integer, ForeignKey("support_services.id"), nullable=True)
     request_kind = Column(String(40), default="standard")  # standard, third_party_consult, navigator
     routed_from_query_id = Column(Integer, nullable=True)
+    redirect_count = Column(Integer, default=0)
     first_contact_promise_at = Column(DateTime, nullable=True)
     first_contact_promise_label = Column(String(100), default="")
     first_contact_at = Column(DateTime, nullable=True)

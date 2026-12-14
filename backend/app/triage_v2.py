@@ -30,6 +30,7 @@ DISABILITY_KEYWORDS = [
 EXAM_CELL_KEYWORDS = [
     "hall ticket", "revaluation", "re-evaluation", "arrear", "backlog exam",
     "transcript", "grade card", "marksheet", "exam date", "exam cell",
+    "exam form", "condonation", "attendance condonation",
 ]
 
 MEDICAL_KEYWORDS = [
@@ -296,7 +297,7 @@ def analyze_triage_v2(
             "confidence": "high",
             "engine": "rules",
             "engine_label": "Deterministic safety screen (Emergency direct call)",
-            "crisis_contacts": [],
+            "crisis_contacts": crisis_contacts if risk["level"] in ("imminent", "concern") else [],
             "third_party": None,
             "while_you_wait": [],
             "office_checklists": [],
@@ -383,7 +384,8 @@ def analyze_triage_v2(
     has_scholarship = any(_has_keyword(norm, kw) for kw in rules_map["scholarships"])
     has_fees = any(_has_keyword(norm, kw) for kw in rules_map["fees"])
     has_hostel = any(_has_keyword(norm, kw) for kw in rules_map["hostel"])
-    has_exam_cell = is_med_cert or any(_has_keyword(norm, kw) for kw in EXAM_CELL_KEYWORDS)
+    has_attendance_condonation = ("attendance" in norm and ("exam" in norm or "hod" in norm or "68" in norm or "shortage" in norm or "condonation" in norm or "letter" in norm))
+    has_exam_cell = is_med_cert or has_attendance_condonation or any(_has_keyword(norm, kw) for kw in EXAM_CELL_KEYWORDS)
     has_academics = any(_has_keyword(norm, kw) for kw in rules_map["academics"])
     has_admin = any(_has_keyword(norm, kw) for kw in rules_map["administration"])
     has_disability = any(_has_keyword(norm, kw) for kw in DISABILITY_KEYWORDS)
@@ -451,11 +453,11 @@ def analyze_triage_v2(
     if has_exam_cell:
         needs.append({
             "type": "academic",
-            "label": "Medical certificate condonation & Exam Cell" if is_med_cert else "Exams, hall tickets or transcripts",
+            "label": "Attendance condonation & Exam Cell decision" if (is_med_cert or has_attendance_condonation) else "Exams, hall tickets or transcripts",
         })
         exam_reason = (
-            "Submit missed-exam or attendance condonation requests to Exam Cell. First checklist step: Get a medical certificate from the Medical Centre."
-            if is_med_cert
+            "Exam Cell decides attendance condonation and exam form eligibility — bring the medical certificate, attendance record, and application letter once."
+            if (is_med_cert or has_attendance_condonation)
             else "Manages hall tickets, exam timetables, revaluation, and grade cards."
         )
         candidate_routes.append((
@@ -476,7 +478,18 @@ def analyze_triage_v2(
             "Normal",
             False,
         ))
-    if has_admin and not has_exam_cell:
+    # General questions (e.g. library timings, general campus info) go to Student Support Navigator
+    if not candidate_routes and (has_admin or any(w in norm for w in ("timings", "timing", "library", "hours", "where is", "how to"))):
+        needs.append({"type": "practical", "label": "General campus question & directions"})
+        candidate_routes.append((
+            "support_navigator",
+            "primary",
+            "For general campus timings and cross-office questions, a Student Support Navigator answers directly.",
+            "drop_in",
+            "Normal",
+            False,
+        ))
+    elif has_admin and not has_exam_cell and not candidate_routes:
         needs.append({"type": "practical", "label": "Certificates, ID cards & registrar services"})
         candidate_routes.append((
             "accounts_fees" if "fee" in norm else "support_navigator",
@@ -578,7 +591,7 @@ def analyze_triage_v2(
     docs = search_knowledge_docs(db, combined, cat_for_docs)
     checklists = (
         db.query(OfficeChecklist)
-        .filter(OfficeChecklist.category_slug == ("administration" if is_med_cert else cat_for_docs))
+        .filter(OfficeChecklist.category_slug == ("administration" if (is_med_cert or has_attendance_condonation) else cat_for_docs))
         .limit(2)
         .all()
     )
@@ -595,7 +608,7 @@ def analyze_triage_v2(
         }
         for c in checklists
     ]
-    if is_med_cert:
+    if is_med_cert or has_attendance_condonation:
         has_cert_chk = any(
             "Get a medical certificate from the Medical Centre" in d
             for item in checklist_items
@@ -606,11 +619,12 @@ def analyze_triage_v2(
                 "id": 9001,
                 "office_code": "ADM",
                 "office_name": "Exam Cell (Admin Block ADM-103)",
-                "visit_purpose": "Missed Exam / Attendance Condonation on Medical Grounds",
+                "visit_purpose": "Attendance Condonation & Missed Exam Form Approval",
                 "required_documents": [
                     "Get a medical certificate from the Medical Centre",
+                    "Attendance record / portal printout showing percentage",
+                    "Application letter for condonation",
                     "College ID Card",
-                    "Missed Exam / Condonation Application Form (signed by HOD)",
                 ],
                 "office_counter": "Admin Block · Room ADM-103 (Exam Cell)",
                 "estimated_time": "20 mins",

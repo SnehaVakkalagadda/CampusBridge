@@ -13,6 +13,14 @@ import { useAuth } from '../context/AuthContext';
 
 const DEMO_CARDS = [
   {
+    key: 'arjun',
+    name: 'Arjun Reddy',
+    role: 'Student · 3rd Yr CSE (Arjun Scenario)',
+    desc: '68% attendance before exam form deadline — transferred HOD to Exam Cell without re-explaining.',
+    badge: 'Arjun Journey',
+    color: 'border-sky-300 bg-sky-50/70 hover:border-sky-500',
+  },
+  {
     key: 'priya',
     name: 'Priya Nair',
     role: 'Student · 2nd Yr CSE (Track 01 Demo)',

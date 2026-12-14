@@ -271,6 +271,71 @@ export default function AdminAnalyticsPage() {
         </div>
       </div>
 
+      {/* Dean Panel: Where students get stuck */}
+      {data.stuck_metrics && (
+        <section className="glass-card p-5 sm:p-6 space-y-4 border-amber-200 bg-amber-50/30">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-extrabold text-navy-900">
+                Where students get stuck
+              </h2>
+              <p className="text-xs text-slate-600">
+                Tracks handoff loops and missed first-contact promises. Any count under 5 is suppressed for student privacy.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <div className="text-xs font-semibold text-slate-500">Average redirects per request</div>
+              <div className="mt-1 text-2xl font-extrabold text-navy-900">
+                {data.stuck_metrics.total_suppressed
+                  ? '< 5 (suppressed)'
+                  : data.stuck_metrics.avg_redirect_count}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                Measures how often students are passed between offices
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <div className="text-xs font-semibold text-slate-500">Transferred more than once</div>
+              <div className="mt-1 text-2xl font-extrabold text-amber-800">
+                {data.stuck_metrics.multi_transfer_suppressed
+                  ? '< 5 (suppressed)'
+                  : `${data.stuck_metrics.multi_transfer_share_pct}%`}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                {data.stuck_metrics.multi_transfer_suppressed
+                  ? 'Count under 5 suppressed'
+                  : `${data.stuck_metrics.multi_transfer_count} request(s) transferred >1 time`}
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+              Top 3 offices by missed first-contact promises
+            </div>
+            {data.stuck_metrics.top_missed_offices?.length === 0 ? (
+              <p className="text-xs text-emerald-700 font-semibold">No missed first-contact promises recorded.</p>
+            ) : (
+              <div className="grid sm:grid-cols-3 gap-3">
+                {data.stuck_metrics.top_missed_offices.map((off, idx) => (
+                  <div key={off.office_name} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                    <div className="text-[11px] font-bold text-slate-500">#{idx + 1} Office</div>
+                    <div className="font-extrabold text-navy-900 mt-0.5">{off.office_name}</div>
+                    <div className="mt-1 font-bold text-rose-700">
+                      Missed promises: {off.display_count}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Auto-Escalation & Ignored Tickets Monitor */}
       <section className="glass-card p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

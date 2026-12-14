@@ -20,9 +20,19 @@ At mid-sized universities, a growing student-wellbeing challenge is often hidden
 
 ---
 
-## 2. Flagship Persona Journey: Priya Nair
+## 2. Flagship Demo Personas: Arjun Reddy (Opening Demo) & Priya Nair
 
-**Persona:** Priya Nair (`priya.nair@campusbridge.edu`) — 2nd-year B.Tech CSE  
+### A. Opening Demo Persona: Arjun Reddy (B.Tech CSE · 3rd Year)
+- **Account:** `arjun.cse@campusbridge.edu` / `password123`
+- **Problem (from our 44-student survey):** Students bounce between Mentor → HOD → Exam Cell repeating their story ("My attendance is 68% and the exam form deadline is next week... nobody tells me who decides").
+- **Journey:**
+  1. **Step 1 (`/get-support`):** Arjun sees the **"Ask anonymously"** toggle (default **OFF**, clearly stating whether staff see his name or an alias) and the **"This week (demo data)"** transparency strip.
+  2. **Step 2:** Clicks **"Load Arjun Demo Scenario"** (above Priya's button).
+  3. **Matched Plan:** Routed directly to **Exam Cell** (`primary`) with the condonation checklist (*medical certificate*, *attendance record*, *application letter*) and a first-contact promise.
+  4. **Transfer with History (`CB-2026-111`):** Shows how an HOD → Exam Cell transfer preserves the approved summary and adds `"Passed from Academic Advisor / HOD to Exam Cell. You don't need to explain again."` on Arjun's timeline alongside the current owner's name and role.
+
+### B. Dual-Need Persona: Priya Nair (B.Tech CSE · 2nd Year)
+**Persona:** Priya Nair (`priya.cse@campusbridge.edu`) — 2nd-year B.Tech CSE  
 **Situation:** Scholarship has not been credited for 2 months, hostel fees are due next week, and she has not slept properly in 3 nights.
 
 1. **Guided Entry (`/get-support`):** Priya sees clear privacy guarantees and confidentiality limits (risk to life), or can switch to **"I'm worried about someone else"** or click **Quick Exit** at any moment.
@@ -87,7 +97,8 @@ All seeded accounts use password `password123` (or 1-click sign-in on LoginPage 
 
 | Role | Demo Account | Primary Focus |
 | :--- | :--- | :--- |
-| **Track 01 Student** | `priya.cse@campusbridge.edu` | Guided `/get-support`, dual-route handoff, check-in |
+| **Track 01 Opening Student** | `arjun.cse@campusbridge.edu` | Arjun scenario (68% attendance → Exam Cell + HOD transfer timeline) |
+| **Dual-Need Student** | `priya.cse@campusbridge.edu` | Guided `/get-support`, dual-route handoff, check-in |
 | **Student (Fresher)** | `ananya.cse@campusbridge.edu` | Quick chat, Ask Privately, Helper Flow, Navigator |
 | **Senior / Mentor** | `vikram.mentor@campusbridge.edu` | Student features + tagged questions in Ask Seniors |
 | **Support Navigator** | `navigator@campusbridge.edu` | Navigator Inbox (`STUDENT_SUPPORT`), claim, reply, route downstream |

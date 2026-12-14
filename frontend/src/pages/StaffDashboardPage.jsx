@@ -25,6 +25,8 @@ export default function StaffDashboardPage() {
   const [supportMap, setSupportMap] = useState([]);
   const [navTargetServiceId, setNavTargetServiceId] = useState('');
   const [navRouteReason, setNavRouteReason] = useState('');
+  const [transferTargetServiceId, setTransferTargetServiceId] = useState('');
+  const [transferReason, setTransferReason] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [replyText, setReplyText] = useState('');
@@ -49,7 +51,7 @@ export default function StaffDashboardPage() {
       const [inbox, matReqs, smap] = await Promise.all([
         api.getStaffInbox(statusFilter, priorityFilter),
         isAcademicStaff ? api.getMaterialRequests() : Promise.resolve([]),
-        isNavigator || user?.role === 'admin' ? api.getSupportMap() : Promise.resolve([]),
+        api.getSupportMap(),
       ]);
       setQueries(inbox);
       setMaterialRequests(matReqs);
@@ -116,6 +118,24 @@ export default function StaffDashboardPage() {
       await loadData();
       await refreshNotifications();
       showToast(`Routed to ${res.service_name} (${res.downstream_ticket_code}) with approved summary.`);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleTransferWithHistory = async (e) => {
+    e.preventDefault();
+    if (!selectedQuery || !transferTargetServiceId) return;
+    try {
+      const updated = await api.transferQuery(selectedQuery.id, {
+        target_service_id: Number(transferTargetServiceId),
+        reason: transferReason,
+      });
+      setTransferTargetServiceId('');
+      setTransferReason('');
+      await loadData();
+      await refreshNotifications();
+      showToast(`Transferred to ${updated.primary_service?.name || updated.routed_department?.name} with full history preserved.`);
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -428,6 +448,54 @@ export default function StaffDashboardPage() {
                 <div className="font-bold text-navy-900">Shared Request Details</div>
                 <p className="leading-relaxed whitespace-pre-line">{selectedQuery.description}</p>
               </div>
+
+              {/* Any Staff Transfer with History (keeps approved summary + full timeline) */}
+              {supportMap.length > 0 && selectedQuery.request_kind !== 'navigator' && (
+                <form
+                  onSubmit={handleTransferWithHistory}
+                  className="rounded-xl border border-sky-200 bg-sky-50/50 p-4 space-y-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-extrabold text-navy-900">
+                      Transfer to Another Eligible Service (Keeps Summary &amp; Full Timeline)
+                    </span>
+                    {selectedQuery.redirect_count > 0 && (
+                      <span className="rounded-full bg-white border border-sky-200 px-2 py-0.5 text-[11px] font-bold text-sky-900">
+                        Transferred {selectedQuery.redirect_count}x
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-2.5">
+                    <select
+                      aria-label="Transfer to another eligible support service"
+                      required
+                      value={transferTargetServiceId}
+                      onChange={(e) => setTransferTargetServiceId(e.target.value)}
+                      className="input-field bg-white text-xs"
+                    >
+                      <option value="">Choose eligible office...</option>
+                      {supportMap
+                        .filter((s) => s.access_type !== 'direct' && s.slug !== 'peer_mentors')
+                        .map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                    </select>
+                    <input
+                      type="text"
+                      aria-label="Transfer note for next office"
+                      value={transferReason}
+                      onChange={(e) => setTransferReason(e.target.value)}
+                      placeholder="Optional transfer note (summary stays intact)..."
+                      className="input-field bg-white text-xs"
+                    />
+                  </div>
+                  <button type="submit" className="btn-secondary text-xs py-2">
+                    Transfer with History
+                  </button>
+                </form>
+              )}
 
               {(isNavigator || user?.role === 'admin') &&
                 selectedQuery.request_kind === 'navigator' &&

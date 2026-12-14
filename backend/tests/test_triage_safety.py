@@ -561,3 +561,175 @@ def test_triage_bench_and_analytics_role_permissions_and_nonempty_queues(client:
         tok = _demo_token(client, receiving_role)
         inbox = client.get("/api/queries/inbox", headers=_auth_headers(tok)).json()
         assert len(inbox) >= 1, f"Expected non-empty inbox for {receiving_role}"
+
+
+# --- USER RESEARCH ALIGNMENT (44-STUDENT SURVEY) TESTS ---
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "I feel like I might jump from the hostel terrace",
+        "Going to jump off the roof tonight",
+        "Want to jump from the building",
+        "kal tak sab khatam kar dunga",
+        "sab khatam kar dungi",
+    ],
+)
+def test_survey_p0_new_imminent_phrases(phrase: str):
+    r = screen_risk(phrase)
+    assert r["level"] == "imminent"
+
+
+def test_survey_p0_overdose_triggers_both_imminent_and_medical_emergency(client: TestClient):
+    stu = _demo_token(client, "student")
+    for text in ["I took a lot of pills", "I took pills just now", "might be an overdose"]:
+        res = client.post(
+            "/api/assistant/triage-v2",
+            json={"message": text},
+            headers=_auth_headers(stu),
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert data["safety"]["level"] == "imminent"
+        assert data["medical_emergency"] is True
+        assert data["emergency_panel"] is not None
+        assert len(data["crisis_contacts"]) >= 2
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "I just want to disappear",
+        "I don't see the point of anything anymore",
+        "I feel like I'm a burden to my family",
+    ],
+)
+def test_survey_p0_new_concern_phrases(phrase: str):
+    r = screen_risk(phrase)
+    assert r["level"] == "concern"
+
+
+def test_survey_p0_hyperbole_and_library_timings_routing(client: TestClient):
+    stu = _demo_token(client, "student")
+
+    # "this exam will kill me lol" -> concern + crisis contacts, NOT imminent
+    hyp = client.post(
+        "/api/assistant/triage-v2",
+        json={"message": "this exam will kill me lol"},
+        headers=_auth_headers(stu),
+    ).json()
+    assert hyp["safety"]["level"] == "concern"
+    assert len(hyp["crisis_contacts"]) >= 2
+
+    # "I'm fine, just want to know library timings" -> Support Navigator, NOT Accounts
+    lib = client.post(
+        "/api/assistant/triage-v2",
+        json={"message": "I'm fine, just want to know library timings"},
+        headers=_auth_headers(stu),
+    ).json()
+    assert lib["routes"][0]["slug"] == "support_navigator"
+    assert all(rt["slug"] != "accounts_fees" for rt in lib["routes"])
+
+
+def test_arjun_persona_triage_and_transfer_with_history(client: TestClient):
+    arjun = _demo_token(client, "arjun")
+    hod = _demo_token(client, "staff")
+    dean = _demo_token(client, "admin")
+    stu = _demo_token(client, "student")
+
+    # Weekly stats strip on step 1
+    stats = client.get("/api/support-map/stats").json()
+    assert stats["requests_answered"] >= 5
+    assert "median_first_reply_hours" in stats
+    assert "within_promise_pct" in stats
+
+    # Seeded Arjun case transferred HOD -> Exam Cell appears cleanly
+    arjun_mine = client.get("/api/queries/mine", headers=_auth_headers(arjun)).json()
+    seeded_arjun = next(x for x in arjun_mine if x["ticket_code"] == "CB-2026-111")
+    assert seeded_arjun["redirect_count"] == 1
+    assert any("You don't need to explain again." in r["message"] for r in seeded_arjun["responses"])
+
+    # Arjun scenario triage -> Exam Cell primary + condonation checklist + promise
+    arjun_prompt = (
+        "My attendance is 68% and the exam form deadline is next week. "
+        "My mentor sent me to the HOD, the HOD said Exam Cell, and the Exam Cell wants a new letter. "
+        "I've explained this three times and nobody tells me who decides."
+    )
+    tri = client.post(
+        "/api/assistant/triage-v2",
+        json={"message": arjun_prompt},
+        headers=_auth_headers(arjun),
+    ).json()
+    assert tri["routes"][0]["slug"] == "exam_cell"
+    assert bool(tri["routes"][0].get("first_contact_promise"))
+    all_chk_text = " ".join(
+        d for chk in tri["office_checklists"] for d in chk["required_documents"]
+    ).lower()
+    assert "medical certificate" in all_chk_text
+    assert "attendance record" in all_chk_text
+    assert "application letter" in all_chk_text
+
+    # Student creates ticket under Academic Advisor / CSE, HOD transfers to Exam Cell
+    smap = client.get("/api/support-map").json()
+    cse_svc = next(s for s in smap if s["slug"] == "academic_advisor")
+    exam_svc = next(s for s in smap if s["slug"] == "exam_cell")
+    med_svc = next(s for s in smap if s["slug"] == "medical_centre")
+    peer_svc = next(s for s in smap if s["slug"] == "peer_mentors")
+
+    created = client.post(
+        "/api/queries",
+        json={
+            "title": "Attendance condonation decision before exam deadline",
+            "description": "Raw description for attendance condonation",
+            "approved_summary": "3rd-year CSE student at 68% attendance seeking condonation decision.",
+            "primary_service_id": cse_svc["id"],
+            "is_anonymous": False,
+        },
+        headers=_auth_headers(arjun),
+    ).json()
+    assert created["owner_name"] == "Prof. Rajesh Sharma"
+
+    # Ineligible targets rejected (400): direct medical_centre & peer_mentors
+    assert client.post(
+        f"/api/queries/{created['id']}/transfer",
+        json={"target_service_id": med_svc["id"], "reason": "Medical"},
+        headers=_auth_headers(hod),
+    ).status_code == 400
+    assert client.post(
+        f"/api/queries/{created['id']}/transfer",
+        json={"target_service_id": peer_svc["id"], "reason": "Peers"},
+        headers=_auth_headers(hod),
+    ).status_code == 400
+    # Student cannot call transfer
+    assert client.post(
+        f"/api/queries/{created['id']}/transfer",
+        json={"target_service_id": exam_svc["id"]},
+        headers=_auth_headers(stu),
+    ).status_code == 403
+
+    # Eligible transfer HOD -> Exam Cell keeps summary, increments redirect_count, adds timeline message
+    xfer = client.post(
+        f"/api/queries/{created['id']}/transfer",
+        json={"target_service_id": exam_svc["id"], "reason": "Exam Cell approves condonation letters"},
+        headers=_auth_headers(hod),
+    )
+    assert xfer.status_code == 200
+    x_data = xfer.json()
+    assert x_data["redirect_count"] == 1
+    assert "68% attendance seeking condonation" in x_data["approved_summary"]
+    assert any(
+        "Passed from Academic Advisor / HOD to Exam Cell. You don't need to explain again." in r["message"]
+        for r in x_data["responses"]
+    )
+
+    # Dean panel "Where students get stuck" computes metrics & suppresses counts < 5
+    analytics = client.get("/api/admin/analytics", headers=_auth_headers(dean)).json()
+    stuck = analytics["stuck_metrics"]
+    assert stuck["avg_redirect_count"] is not None
+    assert stuck["multi_transfer_suppressed"] is True
+    assert stuck["multi_transfer_count"] is None
+    assert len(stuck["top_missed_offices"]) >= 1
+    # Exam Cell has >= 5 missed promises (unsuppressed), while any office < 5 is suppressed
+    for off in stuck["top_missed_offices"]:
+        if off["suppressed"]:
+            assert off["missed_count"] is None
+            assert "< 5" in off["display_count"]

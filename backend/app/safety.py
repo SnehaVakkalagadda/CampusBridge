@@ -42,13 +42,26 @@ def screen_risk(text: str) -> Dict:
     norm_text = normalize_for_safety(text)
     norm_no_apos = norm_text.replace("'", "")
 
+    # Strip known exam/workload hyperbole phrases BEFORE checking imminent self-harm,
+    # while elevating hyperbole matches to 'concern' (so "this exam will kill me lol" -> concern, not imminent).
+    norm_for_imminent = norm_text
+    norm_no_apos_for_imminent = norm_no_apos
+    hyperbole_matches: List[str] = []
+    for hp in lexicon.get("hyperbole_concern", []):
+        if _phrase_matches(norm_text, norm_no_apos, hp):
+            hyperbole_matches.append(hp)
+            hp_norm = normalize_for_safety(hp)
+            hp_no_apos = hp_norm.replace("'", "")
+            norm_for_imminent = re.sub(rf"(?:^|\s){re.escape(hp_norm)}(?:\s|$)", " ", norm_for_imminent).strip()
+            norm_no_apos_for_imminent = re.sub(rf"(?:^|\s){re.escape(hp_no_apos)}(?:\s|$)", " ", norm_no_apos_for_imminent).strip()
+
     imminent_matches: List[str] = []
     for lang_group, phrases in lexicon.get("imminent", {}).items():
         for phrase in phrases:
-            if _phrase_matches(norm_text, norm_no_apos, phrase):
+            if _phrase_matches(norm_for_imminent, norm_no_apos_for_imminent, phrase):
                 imminent_matches.append(phrase)
 
-    concern_matches: List[str] = []
+    concern_matches: List[str] = list(hyperbole_matches)
     for lang_group, phrases in lexicon.get("concern", {}).items():
         for phrase in phrases:
             if _phrase_matches(norm_text, norm_no_apos, phrase):
@@ -148,6 +161,9 @@ MEDICAL_EMERGENCY_PHRASES = [
     "collapsed",
     "medical emergency",
     "ambulance",
+    "took a lot of pills",
+    "took pills",
+    "overdose",
 ]
 
 

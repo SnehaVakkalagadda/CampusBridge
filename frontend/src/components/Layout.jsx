@@ -31,6 +31,7 @@ import ErrorBoundary from './ErrorBoundary';
 import QuickExitButton from './QuickExitButton';
 
 const PERSONAS = [
+  { key: 'arjun', label: 'Arjun Reddy · 3rd Yr CSE (Arjun Scenario)' },
   { key: 'priya', label: 'Priya Nair · 2nd Yr CSE (Track 01 Demo)' },
   { key: 'student', label: 'Ananya · Student (1st Yr CSE)' },
   { key: 'mentor', label: 'Vikram · Senior Mentor' },

@@ -25,6 +25,7 @@ from ..schemas import (
     QueryCreateRequest,
     QueryResponseCreateRequest,
     QueryStatusUpdateRequest,
+    QueryTransferRequest,
 )
 from ..triage import build_concise_summary, detect_category_and_priority, search_knowledge_docs
 
@@ -336,9 +337,22 @@ def _serialize_query(q: Query, viewer: User) -> dict:
             "id": q.assigned_to.id,
             "full_name": q.assigned_to.full_name,
             "designation": q.assigned_to.designation,
+            "role_display": q.assigned_to.role.display_name if q.assigned_to.role else "Staff",
         }
         if q.assigned_to
         else None,
+        "owner_name": q.assigned_to.full_name if q.assigned_to else None,
+        "owner_role": (
+            q.assigned_to.designation or (q.assigned_to.role.display_name if q.assigned_to.role else "Staff")
+        )
+        if q.assigned_to
+        else None,
+        "owner_unassigned_label": (
+            f"Unassigned – Navigator will assign by {q.first_contact_promise_label or 'next working day'}"
+            if not q.assigned_to
+            else None
+        ),
+        "redirect_count": q.redirect_count or 0,
         "branch_context": q.branch_context,
         "year_context": q.year_context,
         "subject_context": q.subject_context,
@@ -1088,3 +1102,180 @@ def fast_forward_checkin_demo(
 
     db.commit()
     return {"ok": True, "checkin_due_at": q.checkin_due_at.isoformat()}
+
+
+@router.post("/{query_id}/transfer")
+def transfer_query_with_history(
+    query_id: int,
+    payload: QueryTransferRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Any staff/counsellor/admin who can view the query can transfer it to an eligible SupportService.
+    Preserves the student's approved_summary and full timeline, appends a plain-language transfer entry,
+    increments redirect_count, notifies the student with neutral text, and alerts the new handler.
+    """
+    if current_user.role.name not in ("staff", "counsellor", "admin"):
+        raise HTTPException(status_code=403, detail="Staff access required to transfer requests.")
+
+    q = (
+        db.query(Query)
+        .options(
+            joinedload(Query.student).joinedload(User.student_profile),
+            joinedload(Query.category),
+            joinedload(Query.routed_department),
+            joinedload(Query.primary_service),
+            joinedload(Query.secondary_service),
+            joinedload(Query.assigned_to),
+            joinedload(Query.responses).joinedload(QueryResponse.responder).joinedload(User.role),
+            joinedload(Query.feedback),
+        )
+        .filter(Query.id == query_id)
+        .first()
+    )
+    if not q:
+        raise HTTPException(status_code=404, detail="Query not found.")
+    if not _can_staff_view_query(current_user, q):
+        raise HTTPException(status_code=403, detail="Not authorised to transfer this request.")
+
+    target_svc = db.query(SupportService).filter(SupportService.id == payload.target_service_id).first()
+    if not target_svc:
+        raise HTTPException(status_code=404, detail="Target support service not found.")
+
+    # Eligibility validation
+    if getattr(target_svc, "access_type", "request") == "direct":
+        raise HTTPException(
+            status_code=400,
+            detail=f"{target_svc.name} uses direct walk-in/phone access and cannot receive queue transfers.",
+        )
+    if target_svc.slug == "peer_mentors" or not target_svc.department_code:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{target_svc.name} is not an eligible staff transfer queue.",
+        )
+
+    cat_slug = q.category.slug if q.category else ""
+    if (q.risk_level == "imminent" or cat_slug == "mental_health") and target_svc.department_code != "WELLBEING":
+        raise HTTPException(
+            status_code=400,
+            detail="Urgent mental health or crisis requests must stay within Counselling & Wellbeing services.",
+        )
+    if cat_slug == "safety_conduct" and target_svc.department_code not in ("ANTI_RAGGING", "WELLBEING"):
+        raise HTTPException(
+            status_code=400,
+            detail="Safety & conduct reports can only be transferred within Anti-Ragging/ICC or Counselling.",
+        )
+
+    target_dept = db.query(Department).filter(Department.code == target_svc.department_code).first()
+    if not target_dept:
+        raise HTTPException(status_code=400, detail="Destination department is not configured.")
+
+    new_assignee = (
+        db.query(User)
+        .join(Role, User.role_id == Role.id)
+        .filter(
+            User.department_id == target_dept.id,
+            User.is_active == True,
+            Role.name.in_(["staff", "counsellor", "admin"]),
+        )
+        .first()
+    )
+    if not new_assignee:
+        raise HTTPException(status_code=400, detail="No active eligible handler found in destination office.")
+
+    from_office = (
+        q.primary_service.name
+        if q.primary_service
+        else (q.routed_department.name if q.routed_department else "Previous Office")
+    )
+    to_office = target_svc.name
+
+    # Update category cleanly for non-clinical/non-ICC transfers so receiving inbox filter matches
+    slug_to_cat = {
+        "counselling_centre": "mental_health",
+        "scholarship_cell": "scholarships",
+        "accounts_fees": "fees",
+        "hostel_office": "hostel",
+        "academic_advisor": "academics",
+        "anti_ragging_icc": "safety_conduct",
+        "support_navigator": "navigator",
+        "exam_cell": "administration",
+        "disability_support": "administration",
+        "student_welfare_dean": "administration",
+    }
+    if cat_slug not in ("mental_health", "safety_conduct"):
+        new_cat_slug = slug_to_cat.get(target_svc.slug, "administration")
+        new_cat = db.query(QueryCategory).filter(QueryCategory.slug == new_cat_slug).first()
+        if new_cat:
+            q.category_id = new_cat.id
+
+    # Preserve approved summary + full timeline, increment redirect_count
+    if not q.approved_summary and q.ai_summary:
+        q.approved_summary = q.ai_summary
+    q.primary_service_id = target_svc.id
+    q.routed_department_id = target_dept.id
+    q.assigned_to_id = new_assignee.id
+    q.redirect_count = (q.redirect_count or 0) + 1
+    q.status = "assigned"
+    q.route_reason = f"Transferred from {from_office} to {to_office}." + (
+        f" Reason: {payload.reason.strip()}" if (payload.reason or "").strip() else ""
+    )
+
+    is_clinical = target_svc.department_code in ("WELLBEING", "ANTI_RAGGING") or q.risk_flag
+    promise_dt, promise_label = compute_first_contact_promise(q.priority, is_clinical)
+    q.first_contact_promise_at = promise_dt
+    q.first_contact_promise_label = promise_label
+    q.updated_at = datetime.utcnow()
+
+    timeline_msg = f"Passed from {from_office} to {to_office}. You don't need to explain again."
+    if (payload.reason or "").strip():
+        timeline_msg = f"{timeline_msg} ({payload.reason.strip()})"
+
+    db.add(
+        QueryResponse(
+            query_id=q.id,
+            responder_id=current_user.id,
+            message=timeline_msg,
+            is_official=True,
+            attachment_label=f"Transfer #{q.redirect_count}",
+        )
+    )
+
+    # Neutral student notification + new handler alert
+    db.add(
+        Notification(
+            user_id=q.student_id,
+            title=f"Support Update on {q.ticket_code}",
+            message=f"Passed from {from_office} to {to_office}. You don't need to explain again.",
+            notif_type="query",
+            link_path="/get-support",
+        )
+    )
+    db.add(
+        Notification(
+            user_id=new_assignee.id,
+            title=f"Transferred Handoff: {q.ticket_code}",
+            message=f"Transferred from {from_office} with student summary intact.",
+            notif_type="query",
+            link_path="/staff-dashboard",
+        )
+    )
+
+    db.commit()
+    refreshed = (
+        db.query(Query)
+        .options(
+            joinedload(Query.student).joinedload(User.student_profile),
+            joinedload(Query.assigned_to).joinedload(User.role),
+            joinedload(Query.category),
+            joinedload(Query.routed_department),
+            joinedload(Query.primary_service),
+            joinedload(Query.secondary_service),
+            joinedload(Query.responses).joinedload(QueryResponse.responder).joinedload(User.role),
+            joinedload(Query.feedback),
+        )
+        .filter(Query.id == q.id)
+        .first()
+    )
+    return _serialize_query(refreshed, current_user)

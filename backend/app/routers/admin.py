@@ -29,7 +29,16 @@ def get_analytics(
         raise HTTPException(status_code=403, detail="Admin Analytics & Insights are restricted to Dean / Administrator only.")
 
     evaluate_auto_escalations(db)
-    queries = db.query(Query).options(joinedload(Query.category), joinedload(Query.routed_department)).all()
+    queries = (
+        db.query(Query)
+        .options(
+            joinedload(Query.category),
+            joinedload(Query.routed_department),
+            joinedload(Query.primary_service),
+            joinedload(Query.responses),
+        )
+        .all()
+    )
     feedbacks = db.query(Feedback).all()
     appointments = db.query(Appointment).all()
     mat_reqs = db.query(MaterialRequest).all()
@@ -77,6 +86,50 @@ def get_analytics(
         if q.is_escalated and q.status != "resolved" and (not q.category or q.category.slug not in ("mental_health", "medical"))
     ]
 
+    # Dean Panel: "Where students get stuck" (suppress any count under 5)
+    total_q = len(queries)
+    avg_redirect = round(sum((q.redirect_count or 0) for q in queries) / total_q, 2) if total_q else 0.0
+    multi_transfer_raw = sum(1 for q in queries if (q.redirect_count or 0) > 1)
+    multi_transfer_suppressed = multi_transfer_raw < 5
+    multi_transfer_share_pct = round((multi_transfer_raw / total_q) * 100, 1) if (total_q and not multi_transfer_suppressed) else None
+
+    missed_by_office: Counter = Counter()
+    now = datetime.utcnow()
+    for q in queries:
+        if q.category and q.category.slug == "mental_health":
+            continue
+        office_name = (
+            q.primary_service.name
+            if q.primary_service
+            else (q.routed_department.name if q.routed_department else "General Administration")
+        )
+        official_replies = [
+            r for r in (q.responses or [])
+            if r.is_official and (r.attachment_label or "") != "3-Day Check-In" and not (r.attachment_label or "").startswith("Transfer #")
+        ]
+        missed = False
+        if q.is_escalated:
+            missed = True
+        elif q.first_contact_promise_at:
+            if official_replies:
+                first_reply = min(official_replies, key=lambda r: r.created_at)
+                if first_reply.created_at > q.first_contact_promise_at:
+                    missed = True
+            elif now > q.first_contact_promise_at and q.status != "resolved":
+                missed = True
+        if missed:
+            missed_by_office[office_name] += 1
+
+    top_missed_offices = []
+    for office_name, raw_cnt in missed_by_office.most_common(3):
+        is_supp = raw_cnt < 5
+        top_missed_offices.append({
+            "office_name": office_name,
+            "missed_count": None if is_supp else raw_cnt,
+            "suppressed": is_supp,
+            "display_count": "< 5 (suppressed)" if is_supp else str(raw_cnt),
+        })
+
     return {
         "summary": {
             "total_queries": len(queries),
@@ -90,6 +143,14 @@ def get_analytics(
             "total_resources": resources_count,
             "faq_count": sum(1 for p in posts if p.is_faq),
             "reported_posts": sum(1 for p in posts if p.is_reported),
+        },
+        "stuck_metrics": {
+            "total_suppressed": total_q < 5,
+            "avg_redirect_count": None if total_q < 5 else avg_redirect,
+            "multi_transfer_count": None if multi_transfer_suppressed else multi_transfer_raw,
+            "multi_transfer_suppressed": multi_transfer_suppressed,
+            "multi_transfer_share_pct": multi_transfer_share_pct,
+            "top_missed_offices": top_missed_offices,
         },
         "escalated_tickets": escalated_list,
         "queries_by_category": [{"name": k, "count": v} for k, v in cat_counts.items()],

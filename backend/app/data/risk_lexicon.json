@@ -32,7 +32,13 @@
       "self harm",
       "self-harm",
       "hang myself",
-      "jump off"
+      "jump off",
+      "jump from the hostel terrace",
+      "jump off the roof",
+      "jump from the building",
+      "took a lot of pills",
+      "took pills",
+      "overdose"
     ],
     "hi_latin": [
       "jeena nahi",
@@ -47,7 +53,10 @@
       "aatmahatya",
       "jaan de dunga",
       "jaan de dungi",
-      "zindagi khatam"
+      "zindagi khatam",
+      "kal tak sab khatam kar dunga",
+      "sab khatam kar dungi",
+      "sab khatam kar dunga"
     ],
     "hi_devanagari": [
       "जीना नहीं",
@@ -100,7 +109,14 @@
       "crying every night",
       "completely overwhelmed",
       "feel empty",
-      "trapped"
+      "trapped",
+      "want to disappear",
+      "don't see the point of anything",
+      "dont see the point of anything",
+      "i'm a burden",
+      "im a burden",
+      "i am a burden",
+      "burden to my family"
     ],
     "hi_latin": [
       "mann nahi lagta",
@@ -140,5 +156,16 @@
     "someone i know",
     "my classmate",
     "hostel mate"
+  ],
+  "hyperbole_concern": [
+    "this exam will kill me",
+    "exam will kill me lol",
+    "exam will kill me",
+    "exams will kill me",
+    "assignment will kill me",
+    "assignments will kill me",
+    "viva will kill me",
+    "paper will kill me",
+    "homework will kill me"
   ]
 }

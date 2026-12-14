@@ -411,8 +411,14 @@ export default function AskPrivatelyPage() {
                   </h3>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                     <span>
-                      Routed to <strong>{selectedQuery.routed_department?.name}</strong>
-                      {selectedQuery.assigned_to && ` · Handler: ${selectedQuery.assigned_to.full_name}`}
+                      Routed to <strong>{selectedQuery.routed_department?.name}</strong> ·{' '}
+                      Owner:{' '}
+                      <strong>
+                        {selectedQuery.owner_name
+                          ? `${selectedQuery.owner_name} (${selectedQuery.owner_role})`
+                          : selectedQuery.owner_unassigned_label ||
+                            `Unassigned – Navigator will assign by ${selectedQuery.first_contact_promise_label || 'next working day'}`}
+                      </strong>
                     </span>
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700">
                       <Clock className="h-3 w-3" aria-hidden="true" />

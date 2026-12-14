@@ -42,9 +42,10 @@ CATEGORY_RULES: List[Tuple[str, List[str]]] = [
         "fees",
         [
             "fee", "fees", "tuition", "payment", "receipt", "challan", "refund",
-            "reimburse", "reimbursement", "waiver", "concession", "fine",
-            "late fee", "installment", "accounts", "bank", "upi", "dabbulu",
-            "paisa", "katte", "dues", "फीस", "ఫీజు", "ఫీజులు",
+            "reimburse", "reimbursement", "waiver", "concession", "late fine",
+            "library fine", "hostel fine", "pay fine", "fine amount", "fine waiver",
+            "fine receipt", "penalty fine", "late fee", "installment", "accounts",
+            "bank", "upi", "dabbulu", "paisa", "katte", "dues", "फीस", "ఫీజు", "ఫీజులు",
         ],
     ),
     (

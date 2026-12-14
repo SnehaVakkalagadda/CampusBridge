@@ -73,6 +73,7 @@ def seed_database(force_reset: bool = False):
         ananya = User(email="ananya.cse@campusbridge.edu", password_hash=pw, full_name="Ananya Reddy", anon_alias="Campus Member #CB-1042", role_id=roles["student"].id, designation="B.Tech CSE · 1st Year", phone="+91-98450-12002", avatar_color="#0D9488")
         rohan = User(email="rohan.ece@campusbridge.edu", password_hash=pw, full_name="Rohan Verma", anon_alias="Campus Member #CB-1089", role_id=roles["student"].id, designation="B.Tech ECE · 2nd Year", phone="+91-98450-12003", avatar_color="#0284C7")
         priya = User(email="priya.cse@campusbridge.edu", password_hash=pw, full_name="Priya Nair", anon_alias="Campus Member #CB-1104", role_id=roles["student"].id, designation="B.Tech CSE · 2nd Year", phone="+91-98450-12001", avatar_color="#7C3AED")
+        arjun = User(email="arjun.cse@campusbridge.edu", password_hash=pw, full_name="Arjun Reddy", anon_alias="Campus Member #CB-1121", role_id=roles["student"].id, designation="B.Tech CSE · 3rd Year", phone="+91-98450-12005", avatar_color="#2563EB")
 
         vikram = User(email="vikram.mentor@campusbridge.edu", password_hash=pw, full_name="Vikram Aditya", anon_alias="Senior Mentor #CB-2011", role_id=roles["mentor"].id, department_id=depts["CSE"].id, designation="Student Mentor & Academic Council Lead", phone="+91-98450-12004", avatar_color="#0F766E")
         sneha_rep = User(email="sneha.council@campusbridge.edu", password_hash=pw, full_name="Sneha Kulkarni", anon_alias="Council Rep #CB-2019", role_id=roles["mentor"].id, department_id=depts["HOSTEL"].id, designation="Hostel & Welfare Student Representative", avatar_color="#D97706")
@@ -88,7 +89,7 @@ def seed_database(force_reset: bool = False):
 
         dean_admin = User(email="dean.admin@campusbridge.edu", password_hash=pw, full_name="Dr. Arvind Kapoor", anon_alias="Admin #CB-5001", role_id=roles["admin"].id, department_id=depts["ADMIN"].id, designation="Dean of Student Affairs & Admin", avatar_color="#0F2942")
 
-        all_users = [ananya, rohan, priya, vikram, sneha_rep, prof_sharma, accounts_off, warden, icc_officer, navigator_staff, dr_meera, dr_arjun, dean_admin]
+        all_users = [ananya, rohan, priya, arjun, vikram, sneha_rep, prof_sharma, accounts_off, warden, icc_officer, navigator_staff, dr_meera, dr_arjun, dean_admin]
         db.add_all(all_users)
         db.flush()
 
@@ -97,6 +98,7 @@ def seed_database(force_reset: bool = False):
             StudentProfile(user_id=ananya.id, roll_number="26CSE1042", branch="CSE", year=1, semester=1, hostel_resident=True),
             StudentProfile(user_id=rohan.id, roll_number="25ECE1089", branch="ECE", year=2, semester=3, hostel_resident=True),
             StudentProfile(user_id=priya.id, roll_number="25CSE1104", branch="CSE", year=2, semester=4, hostel_resident=False),
+            StudentProfile(user_id=arjun.id, roll_number="24CSE3021", branch="CSE", year=3, semester=5, hostel_resident=False),
             StudentProfile(user_id=vikram.id, roll_number="23CSE2011", branch="CSE", year=4, semester=7, hostel_resident=True, is_council_member=True, council_role="Academic Council & CSE Mentor", mentor_bio="4th Year CSE. Happy to help freshers with DSA, lab exams, hackathons & academic survival tips.", helpful_points=142),
             StudentProfile(user_id=sneha_rep.id, roll_number="24ECE2019", branch="ECE", year=3, semester=5, hostel_resident=True, is_council_member=True, council_role="Hostel & Cultural Representative", mentor_bio="3rd Year ECE. Reach out for hostel mess, outpass queries, club signups, and campus orientation.", helpful_points=98),
         ])
@@ -560,6 +562,85 @@ def seed_database(force_reset: bool = False):
         db.add_all([q8_icc, q9_nav, q10_helper])
         db.flush()
 
+        # Seeded Arjun Reddy transferred case (HOD -> Exam Cell)
+        promise_arjun, label_arjun = compute_first_contact_promise("High", False, now)
+        q11_arjun = Query(
+            ticket_code="CB-2026-111",
+            student_id=arjun.id,
+            category_id=cats["administration"].id,
+            routed_department_id=depts["ADMIN"].id,
+            assigned_to_id=dean_admin.id,
+            primary_service_id=svcs["exam_cell"].id,
+            title="Attendance at 68% before exam form deadline — condonation letter needed",
+            description="My attendance is 68% and the exam form deadline is next week. My mentor sent me to the HOD, the HOD said Exam Cell, and the Exam Cell wants a new letter.",
+            approved_summary="3rd-year CSE student (68% attendance) requests attendance condonation decision before next week's exam form deadline. Already reviewed by CSE HOD and transferred to Exam Cell.",
+            contact_preference="portal",
+            shared_service_ids=json.dumps([svcs["exam_cell"].id]),
+            route_reason="Transferred from Academic Advisor / HOD to Exam Cell for final condonation approval.",
+            redirect_count=1,
+            first_contact_promise_at=promise_arjun,
+            first_contact_promise_label=label_arjun,
+            triage_level=3,
+            priority="High",
+            status="assigned",
+            is_anonymous=False,
+            ticket_anon_alias=generate_ticket_alias(),
+            branch_context="CSE",
+            year_context=3,
+            sla_hours=24,
+            created_at=now - timedelta(hours=5),
+            updated_at=now - timedelta(hours=2),
+        )
+        db.add(q11_arjun)
+        db.flush()
+
+        # Seed 5 historical missed-promise cases for Exam Cell / Admin so Dean "Where students get stuck"
+        # demonstrates both >= 5 unsuppressed office metrics and < 5 suppressed office metrics cleanly
+        for idx in range(5):
+            missed_q = Query(
+                ticket_code=f"CB-2026-{112 + idx}",
+                student_id=rohan.id if idx % 2 == 0 else arjun.id,
+                category_id=cats["administration"].id,
+                routed_department_id=depts["ADMIN"].id,
+                assigned_to_id=dean_admin.id,
+                primary_service_id=svcs["exam_cell"].id,
+                title=f"Hall ticket / condonation clearance check #{idx + 1}",
+                description="Checking hall ticket & exam form approval status.",
+                approved_summary="Student requested exam form / hall ticket verification.",
+                first_contact_promise_at=now - timedelta(hours=10 + idx),
+                first_contact_promise_label="Yesterday, 5:00 PM",
+                triage_level=3,
+                priority="Normal",
+                status="resolved" if idx < 4 else "assigned",
+                is_anonymous=False,
+                redirect_count=1 if idx == 0 else 0,
+                sla_hours=24,
+                created_at=now - timedelta(days=3, hours=idx),
+                updated_at=now - timedelta(days=2),
+            )
+            db.add(missed_q)
+            db.flush()
+            db.add(
+                QueryResponse(
+                    query_id=missed_q.id,
+                    responder_id=dean_admin.id,
+                    message="Reviewed late — hall ticket cleared at Exam Cell.",
+                    is_official=True,
+                    created_at=now - timedelta(hours=4),  # after promise_at
+                )
+            )
+
+        db.add(
+            QueryResponse(
+                query_id=q11_arjun.id,
+                responder_id=prof_sharma.id,
+                message="Passed from Academic Advisor / HOD to Exam Cell. You don't need to explain again.",
+                is_official=True,
+                attachment_label="Transfer #1",
+                created_at=now - timedelta(hours=2),
+            )
+        )
+
         db.add_all([
             QueryResponse(query_id=q1.id, responder_id=accounts_off.id, message="We have flagged your anonymous ledger ID for batch-4 reconciliation. No late fine will be charged while state ePass verification is active.", is_official=True, attachment_label="Accounts Late-Fee Exemption Note"),
             QueryResponse(query_id=q2.id, responder_id=dean_admin.id, message="Your Bonafide Certificate is ready for pickup at Admin Block ADM-101 between 10 AM and 4 PM. Please bring your college ID card.", is_official=True),
@@ -762,8 +843,8 @@ def seed_database(force_reset: bool = False):
                 office_code="ADM",
                 office_name="Exam Cell (Admin Block ADM-103)",
                 category_slug="administration",
-                visit_purpose="Missed Exam / Medical Attendance Condonation",
-                required_documents="Get a medical certificate from the Medical Centre\nCollege ID Card\nOutside Doctor Prescription & Lab Reports (if treated off-campus)\nMissed Exam / Condonation Form (HOD endorsed)",
+                visit_purpose="Attendance Condonation & Missed Exam Form Approval",
+                required_documents="Get a medical certificate from the Medical Centre\nAttendance record / portal printout showing percentage\nApplication letter for condonation (signed by HOD)\nCollege ID Card",
                 office_counter="Admin Block · Room ADM-103 (Exam Cell)",
                 estimated_time="20 mins",
                 tips="Visit Medical Centre (East Wing) first to obtain the medical certificate before submitting at Exam Cell.",
